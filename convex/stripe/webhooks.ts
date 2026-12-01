@@ -24,11 +24,13 @@ async function getStripeClient() {
   });
 }
 
+// cancel_at_period_end does NOT change the status: the user keeps Premium until
+// Stripe sends customer.subscription.deleted at period end (see
+// handleSubscriptionDeleted, which downgrades and prunes). It is stored
+// separately as `cancelAtPeriodEnd` so the UI can show "Cancels at period end".
 function mapStripeStatus(
-  stripeStatus: string,
-  cancelAtPeriodEnd: boolean
+  stripeStatus: string
 ): "active" | "cancelled" | "expired" | "trial" {
-  if (cancelAtPeriodEnd) return "cancelled";
   switch (stripeStatus) {
     case "active": return "active";
     case "trialing": return "trial";
@@ -85,7 +87,8 @@ export const processWebhookEvent = internalAction({
           await ctx.runMutation(internal.stripe.handleSubscriptionUpdated, {
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
-            status: mapStripeStatus(sub.status, sub.cancel_at_period_end ?? false),
+            status: mapStripeStatus(sub.status),
+            cancelAtPeriodEnd: sub.cancel_at_period_end ?? false,
             currentPeriodStart: sub.current_period_start * 1000,
             currentPeriodEnd: sub.current_period_end * 1000,
             plan: sub.metadata?.planId,
@@ -288,7 +291,7 @@ export const handleCheckoutCompleted = internalMutation({
 });
 
 export const handleSubscriptionUpdated = internalMutation({
-  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()) },
+  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const sub = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).first();
     if (!sub) return;
@@ -303,6 +306,7 @@ export const handleSubscriptionUpdated = internalMutation({
       stripeSubscriptionId: args.stripeSubscriptionId,
       currentPeriodStart: args.currentPeriodStart,
       currentPeriodEnd: args.currentPeriodEnd,
+      cancelAtPeriodEnd: args.cancelAtPeriodEnd ?? false,
       updatedAt: Date.now(),
     });
 

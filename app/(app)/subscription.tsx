@@ -59,7 +59,10 @@ export default function SubscriptionScreen() {
        subscription.status === "trial")
     : false;
   const isTrial = !isAdmin && subscription?.status === "trial";
-  const isCancelled = !isAdmin && subscription?.status === "cancelled";
+  const isCancelled =
+    !isAdmin &&
+    (subscription?.status === "cancelled" ||
+      (subscription as { cancelAtPeriodEnd?: boolean } | null | undefined)?.cancelAtPeriodEnd === true);
   const isExpired = !isAdmin && subscription?.status === "expired";
 
   // Trial days remaining
@@ -141,7 +144,7 @@ export default function SubscriptionScreen() {
       setShowCancelModal(false);
       alert(
         "Subscription Cancelled",
-        firstName ? `${firstName}, your subscription has been cancelled and you won't be billed again.` : "Your subscription has been cancelled and you won't be billed again."
+        firstName ? `${firstName}, you won't be billed again. Paid access continues until the end of your billing period.` : "You won't be billed again. Paid access continues until the end of your billing period."
       );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

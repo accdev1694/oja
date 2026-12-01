@@ -10,6 +10,7 @@ export const subscriptionTables = {
     lastStatus: v.optional(v.string()), // For movement tracking (e.g., "trial" -> "active")
     stripeCustomerId: v.optional(v.string()),
     stripeSubscriptionId: v.optional(v.string()),
+    cancelAtPeriodEnd: v.optional(v.boolean()), // Paid access continues until currentPeriodEnd
     currentPeriodStart: v.optional(v.number()),
     currentPeriodEnd: v.optional(v.number()),
     trialEndsAt: v.optional(v.number()),

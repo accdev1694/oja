@@ -72,17 +72,19 @@ export function CurrentPlanCard({
         </View>
 
         {/* Action Buttons for Premium Users */}
-        {isPremium && !isTrial && !isAdmin && (
+        {isPremium && !isAdmin && (
           <View style={styles.planActions}>
-            <GlassButton
-              variant="secondary"
-              size="sm"
-              icon="cog-outline"
-              onPress={onManageSubscription}
-              loading={portalLoading}
-            >
-              Manage Subscription
-            </GlassButton>
+            {!isTrial && (
+              <GlassButton
+                variant="secondary"
+                size="sm"
+                icon="cog-outline"
+                onPress={onManageSubscription}
+                loading={portalLoading}
+              >
+                Manage Subscription
+              </GlassButton>
+            )}
             {!isCancelled && (
               <Pressable
                 onPress={onShowCancelModal}
