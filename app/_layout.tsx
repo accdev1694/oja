@@ -178,8 +178,8 @@ function InitialLayout() {
     // Wait for user record to load (undefined = loading, null = not found yet)
     if (isSignedIn && currentUser !== undefined && currentUser !== null) {
       const inAppGroup = segments[0] === "(app)";
-      const isAdminSetup = segments.length > 1 && segments[1] === "admin-setup";
-      const isAdminPath = segments.length > 1 && segments[1] === "admin";
+      const isAdminSetup = (segments as string[])[1] === "admin-setup";
+      const isAdminPath = (segments as string[])[1] === "admin";
       
       if (!currentUser.onboardingComplete && !inOnboarding) {
         router.replace("/onboarding/welcome");
