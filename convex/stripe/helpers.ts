@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/api";
 
 export const getUserByClerkId = internalQuery({
   args: { clerkId: v.string() },
@@ -19,6 +20,31 @@ export const getSubscriptionByUser = internalQuery({
       .withIndex("by_user", q => q.eq("userId", args.userId))
       .order("desc")
       .first();
+  },
+});
+
+/**
+ * Cancel a free trial that has no Stripe subscription behind it. There is
+ * nothing to cancel in Stripe, so mark it cancelled locally and trim the pantry
+ * to the free-tier cap (same as a paid user who downgrades).
+ */
+export const cancelTrialSubscription = internalMutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args): Promise<{ cancelled: boolean }> => {
+    const sub = await ctx.db
+      .query("subscriptions")
+      .withIndex("by_user", q => q.eq("userId", args.userId))
+      .order("desc")
+      .first();
+    if (!sub || sub.status !== "trial" || sub.stripeSubscriptionId) {
+      return { cancelled: false };
+    }
+
+    await ctx.db.patch(sub._id, { status: "cancelled", updatedAt: Date.now() });
+    await ctx.runMutation(internal.pantry.lifecycle.prunePantryOnDowngrade, {
+      userId: args.userId,
+    });
+    return { cancelled: true };
   },
 });
 

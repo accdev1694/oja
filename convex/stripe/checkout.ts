@@ -124,6 +124,11 @@ export const cancelSubscription = action({
       { userId: user._id }
     );
     if (!subscription?.stripeSubscriptionId) {
+      // Free trials have no Stripe subscription: cancel them locally.
+      const trial = await ctx.runMutation(internal.stripe.cancelTrialSubscription, {
+        userId: user._id,
+      });
+      if (trial.cancelled) return { success: true };
       throw new Error("No active paid subscription to cancel");
     }
 
