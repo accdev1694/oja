@@ -1,11 +1,11 @@
-import { mutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 
 /**
  * Seed basic RBAC roles and permissions
  * Run this once via Convex Dashboard
  */
-export const seed = mutation({
+export const seed = internalMutation({
   args: {},
   handler: async (ctx) => {
     // Define all permissions

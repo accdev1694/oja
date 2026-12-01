@@ -8,6 +8,7 @@
 import { v } from "convex/values";
 import { query, mutation } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
+import { requireCurrentUser } from "../lib/auth";
 
 /**
  * Get all receipt images that need optimization.
@@ -64,8 +65,9 @@ export const updateReceiptImage = mutation({
     newStorageId: v.id("_storage"),
   },
   handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx);
     const receipt = await ctx.db.get(args.receiptId);
-    if (!receipt) throw new Error("Receipt not found");
+    if (!receipt || receipt.userId !== user._id) throw new Error("Receipt not found");
 
     // Verify old storage ID matches
     if (receipt.imageStorageId !== args.oldStorageId) {
@@ -85,38 +87,6 @@ export const updateReceiptImage = mutation({
     }
 
     return { success: true };
-  },
-});
-
-/**
- * Update a list item's imageStorageId after optimization.
- * Note: Currently not supported as listItems don't have imageStorageId.
- */
-export const updateListItemImage = mutation({
-  args: {
-    listItemId: v.id("listItems"),
-    oldStorageId: v.string(),
-    newStorageId: v.id("_storage"),
-  },
-  handler: async (_ctx, _args) => {
-    // listItems don't have imageStorageId in schema
-    throw new Error("listItems don't support imageStorageId - use itemVariants instead");
-  },
-});
-
-/**
- * Update a pantry item's imageStorageId after optimization.
- * Note: Currently not supported as pantryItems don't have imageStorageId.
- */
-export const updatePantryItemImage = mutation({
-  args: {
-    pantryItemId: v.id("pantryItems"),
-    oldStorageId: v.string(),
-    newStorageId: v.id("_storage"),
-  },
-  handler: async (_ctx, _args) => {
-    // pantryItems don't have imageStorageId in schema
-    throw new Error("pantryItems don't support imageStorageId - use itemVariants instead");
   },
 });
 

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { requirePermission, requirePermissionQuery } from "./admin/helpers";
 
 /**
  * Create a new help article
@@ -45,6 +46,7 @@ export const createCategory = mutation({
     order: v.number(),
   },
   handler: async (ctx, args) => {
+    await requirePermission(ctx, "manage_catalog");
     return await ctx.db.insert("helpCategories", args);
   },
 });
@@ -104,6 +106,7 @@ export const getArticle = query({
 export const listAllArticles = query({
   args: {},
   handler: async (ctx) => {
+    await requirePermissionQuery(ctx, "manage_catalog");
     const articles = await ctx.db.query("helpArticles").order("desc").collect();
     
     return await Promise.all(articles.map(async (a) => {

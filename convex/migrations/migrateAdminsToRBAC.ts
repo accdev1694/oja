@@ -1,10 +1,10 @@
-import { mutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 
 /**
  * Find all users with isAdmin: true and assign them the super_admin role
  */
-export const migrate = mutation({
+export const migrate = internalMutation({
   args: {},
   handler: async (ctx) => {
     // 1. Get the super_admin role ID

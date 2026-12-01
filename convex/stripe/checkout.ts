@@ -102,6 +102,45 @@ export const createPortalSession = action({
   },
 });
 
+/**
+ * Cancel the user's paid subscription via Stripe (cancel_at_period_end) so
+ * billing actually stops. Stripe is the source of truth: the
+ * customer.subscription.updated webhook syncs the local status (the existing
+ * mapping marks it "cancelled" immediately, same as cancelling in the portal).
+ */
+export const cancelSubscription = action({
+  args: {},
+  handler: async (ctx): Promise<{ success: boolean }> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+
+    const user = await ctx.runQuery(internal.stripe.getUserByClerkId, {
+      clerkId: identity.subject,
+    });
+    if (!user) throw new Error("User not found");
+
+    const subscription = await ctx.runQuery(
+      internal.stripe.getSubscriptionByUser,
+      { userId: user._id }
+    );
+    if (!subscription?.stripeSubscriptionId) {
+      // Free trials have no Stripe subscription: cancel them locally.
+      const trial = await ctx.runMutation(internal.stripe.cancelTrialSubscription, {
+        userId: user._id,
+      });
+      if (trial.cancelled) return { success: true };
+      throw new Error("No active paid subscription to cancel");
+    }
+
+    const stripe = await getStripeClient();
+    await stripe.subscriptions.update(subscription.stripeSubscriptionId, {
+      cancel_at_period_end: true,
+    });
+
+    return { success: true };
+  },
+});
+
 export const cancelAllUserSubscriptions = action({
   args: {},
   handler: async (ctx): Promise<{ success: boolean; count: number }> => {

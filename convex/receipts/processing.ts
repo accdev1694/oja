@@ -6,6 +6,7 @@ import { matchReceiptItems } from "../lib/matching";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { recalculateListTotal } from "../listItems/helpers";
+import { requireCurrentUser } from "../lib/auth";
 
 export const linkToList = mutation({
   args: {
@@ -172,9 +173,20 @@ export const generateUploadUrl = mutation(async (ctx) => {
 export const getStorageUrls = query({
   args: { storageIds: v.array(v.string()) },
   handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx);
+    // Only resolve storage ids that belong to the caller's own receipts
+    const ownReceipts = await ctx.db
+      .query("receipts")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    const owned = new Set(ownReceipts.map((r) => r.imageStorageId as string | undefined));
     const result: Record<string, string | null> = {};
     await Promise.all(
       args.storageIds.map(async (id) => {
+        if (!owned.has(id)) {
+          result[id] = null;
+          return;
+        }
         try {
           result[id] = await ctx.storage.getUrl(id as never);
         } catch {

@@ -6,7 +6,7 @@
 
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 
 const http = httpRouter();
 
@@ -52,7 +52,7 @@ const stripeHandler = httpAction(async (ctx, request) => {
 
   if (relevantEvents.includes(event.type)) {
     try {
-      await ctx.runAction(api.stripe.processWebhookEvent, {
+      await ctx.runAction(internal.stripe.processWebhookEvent, {
         eventId: event.id,
         eventType: event.type,
         data: JSON.stringify(event.data.object),

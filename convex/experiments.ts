@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { requirePermissionQuery } from "./admin/helpers";
+import { requireCurrentUser } from "./lib/auth";
 
 /**
  * Create a new experiment
@@ -54,12 +56,13 @@ export const createExperiment = mutation({
  * Assign a user to an active experiment
  */
 export const assignUserToExperiment = mutation({
-  args: { userId: v.id("users"), experimentId: v.id("experiments") },
+  args: { experimentId: v.id("experiments") },
   handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx);
     // 1. Check if already assigned
     const existing = await ctx.db
       .query("experimentAssignments")
-      .withIndex("by_user_experiment", (q) => q.eq("userId", args.userId).eq("experimentId", args.experimentId))
+      .withIndex("by_user_experiment", (q) => q.eq("userId", user._id).eq("experimentId", args.experimentId))
       .unique();
       
     if (existing) return existing.variantName;
@@ -87,7 +90,7 @@ export const assignUserToExperiment = mutation({
     
     // 4. Save assignment
     await ctx.db.insert("experimentAssignments", {
-      userId: args.userId,
+      userId: user._id,
       experimentId: args.experimentId,
       variantName: selectedVariant,
       assignedAt: Date.now(),
@@ -101,19 +104,20 @@ export const assignUserToExperiment = mutation({
  * Track an event for an experiment
  */
 export const trackExperimentEvent = mutation({
-  args: { userId: v.id("users"), eventName: v.string() },
+  args: { eventName: v.string() },
   handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx);
     // Find all active experiments for this user
     const assignments = await ctx.db
       .query("experimentAssignments")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
       
     for (const ass of assignments) {
       const exp = await ctx.db.get(ass.experimentId);
       if (exp && exp.status === "running" && (exp.goalEvent === args.eventName || args.eventName === "view")) {
         await ctx.db.insert("experimentEvents", {
-          userId: args.userId,
+          userId: user._id,
           experimentId: ass.experimentId,
           variantName: ass.variantName,
           eventName: args.eventName,
@@ -130,6 +134,7 @@ export const trackExperimentEvent = mutation({
 export const getExperimentResults = query({
   args: { experimentId: v.id("experiments") },
   handler: async (ctx, args) => {
+    await requirePermissionQuery(ctx, "manage_flags");
     const experiment = await ctx.db.get(args.experimentId);
     if (!experiment) return null;
     
@@ -180,6 +185,7 @@ export const getExperimentResults = query({
 export const listExperiments = query({
   args: {},
   handler: async (ctx) => {
+    await requirePermissionQuery(ctx, "manage_flags");
     return await ctx.db.query("experiments").order("desc").take(100);
   },
 });

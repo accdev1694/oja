@@ -1,4 +1,4 @@
-import { mutation, internalMutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
 import { v, ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import { getOrCreatePointsBalance, processEarnPoints, processExpirePoints } from "./helpers";
@@ -27,7 +27,7 @@ export const earnPointsInternal = internalMutation({
 // earnPoints is internal-only to prevent abuse (arbitrary userId/receiptId)
 // Use earnPointsInternal via internal.points.earnPointsInternal
 
-export const redeemPoints = mutation({
+export const redeemPoints = internalMutation({
   args: {
     userId: v.id("users"),
     points: v.number(),
@@ -35,7 +35,6 @@ export const redeemPoints = mutation({
     stripeInvoiceItemId: v.string(),
   },
   handler: async (ctx, args) => {
-    // Only callable from Stripe webhook internal functions, but let's assume server logic for now
     const balance = await getOrCreatePointsBalance(ctx, args.userId);
 
     if (balance.availablePoints < args.points) {

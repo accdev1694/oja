@@ -1,9 +1,11 @@
 import { v } from "convex/values";
 import { query, internalQuery } from "../_generated/server";
+import { getCurrentUser } from "../lib/auth";
 
 export const getEstimate = query({
   args: { itemName: v.string() },
   handler: async (ctx, args) => {
+    if (!(await getCurrentUser(ctx))) return null;
     const normalizedName = args.itemName.toLowerCase().trim();
     const prices = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
     if (prices.length === 0) return null;
@@ -27,6 +29,7 @@ export const getEstimate = query({
 export const batchGetEstimates = query({
   args: { itemNames: v.array(v.string()) },
   handler: async (ctx, args) => {
+    if (!(await getCurrentUser(ctx))) return {};
     const results: Record<string, { cheapest: number; storeName: string; average: number; confidence?: number } | null> = {};
     for (const name of args.itemNames) {
       const normalizedName = name.toLowerCase().trim();
@@ -51,11 +54,14 @@ export const batchGetEstimates = query({
 export const getComparisonByStores = query({
   args: { itemName: v.string(), size: v.optional(v.string()), storeIds: v.array(v.string()) },
   handler: async (ctx, args) => {
+    const result: Record<string, { price: number; confidence: number; lastSeen: number; size?: string; unit?: string } | null> = {};
+    if (!(await getCurrentUser(ctx))) {
+      return { byStore: result, cheapestStore: null, cheapestPrice: null, averagePrice: null, storesWithData: 0 };
+    }
     const normalizedName = args.itemName.toLowerCase().trim();
     const allPrices = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
     const sizeFilteredPrices = args.size ? allPrices.filter((p) => p.size === args.size) : allPrices;
 
-    const result: Record<string, { price: number; confidence: number; lastSeen: number; size?: string; unit?: string } | null> = {};
     for (const storeId of args.storeIds) {
       const storePrice = sizeFilteredPrices.find((p) => p.normalizedStoreId === storeId || p.storeName.toLowerCase().includes(storeId.toLowerCase()));
       if (storePrice) {
