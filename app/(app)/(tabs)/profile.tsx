@@ -86,7 +86,7 @@ export default function ProfileScreen() {
   useFocusEffect(useCallback(() => { setAnimationKey((prev) => prev + 1); }, []));
 
   useEffect(() => {
-    if (convexUser?._id && referralInfo === null) generateReferralCode({ userId: convexUser._id });
+    if (convexUser?._id && referralInfo === null) generateReferralCode({});
   }, [convexUser?._id, referralInfo, generateReferralCode]);
 
   const handleShareReferral = async () => {

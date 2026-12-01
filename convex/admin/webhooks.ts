@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query, action } from "../_generated/server";
+import { api } from "../_generated/api";
 import { 
   requirePermission, 
   requirePermissionQuery 
@@ -93,6 +94,12 @@ export const deleteWebhook = mutation({
 export const testWebhook = action({
   args: { id: v.id("webhooks") },
   handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const perms = await ctx.runQuery(api.admin.getMyPermissions, {});
+    if (!perms || !perms.permissions.includes("manage_flags")) {
+      throw new Error("Admin access required");
+    }
     // Action implementation would go here
     return { success: true, message: "Test payload sent" };
   },

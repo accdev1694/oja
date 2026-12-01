@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { api } from "./_generated/api";
+import { requirePermissionQuery } from "./admin/helpers";
 
 /**
  * Add a tag to a user (admin-only)
@@ -101,6 +102,7 @@ export const removeUserTag = mutation({
 export const getUserTags = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requirePermissionQuery(ctx, "view_users");
     const tags = await ctx.db
       .query("userTags")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -116,6 +118,7 @@ export const getUserTags = query({
 export const getUsersByTag = query({
   args: { tag: v.string() },
   handler: async (ctx, args) => {
+    await requirePermissionQuery(ctx, "view_users");
     const taggedUsers = await ctx.db
       .query("userTags")
       .withIndex("by_tag", (q) => q.eq("tag", args.tag))

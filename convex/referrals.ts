@@ -2,26 +2,48 @@ import { mutation, query } from "./_generated/server";
 import { v , ConvexError } from "convex/values";
 
 import { internal } from "./_generated/api";
+import { requireCurrentUser } from "./lib/auth";
+
+// Referral codes may only be applied by accounts created within this window
+const REFERRAL_ELIGIBILITY_MS = 7 * 24 * 60 * 60 * 1000;
+
+function generateSecureCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+}
 
 /**
  * Generate a unique referral code for a user
  */
 export const generateReferralCode = mutation({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireCurrentUser(ctx);
+
     // Check if code already exists
     const existing = await ctx.db
       .query("referralCodes")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
       .first();
 
     if (existing) return existing.code;
 
-    // Generate unique 8-char code
-    const code = Math.random().toString(36).substring(2, 10).toUpperCase();
-    
+    // Generate unique 8-char code (cryptographically random, unambiguous alphabet)
+    let code = "";
+    for (let i = 0; i < 5 && !code; i++) {
+      const candidate = generateSecureCode();
+      const clash = await ctx.db
+        .query("referralCodes")
+        .withIndex("by_code", (q) => q.eq("code", candidate))
+        .first();
+      if (!clash) code = candidate;
+    }
+    if (!code) throw new ConvexError("Could not generate a unique referral code, please retry");
+
     await ctx.db.insert("referralCodes", {
-      userId: args.userId,
+      userId: user._id,
       code,
       referredUsers: [],
       pointsEarned: 0,
@@ -49,6 +71,10 @@ export const applyReferralCode = mutation({
       .unique();
 
     if (!user) throw new Error("User not found");
+
+    if (Date.now() - user._creationTime > REFERRAL_ELIGIBILITY_MS) {
+      throw new ConvexError("Referral codes can only be applied within 7 days of signing up");
+    }
 
     const referral = await ctx.db
       .query("referralCodes")

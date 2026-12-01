@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { requirePermissionQuery } from "./admin/helpers";
 
 /**
  * Create a new automated workflow
@@ -119,6 +120,7 @@ export const processWorkflows = internalMutation({
 export const listWorkflows = query({
   args: {},
   handler: async (ctx) => {
+    await requirePermissionQuery(ctx, "manage_flags");
     return await ctx.db.query("automationWorkflows").collect();
   },
 });

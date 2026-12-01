@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { action, internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
@@ -40,7 +40,7 @@ function mapStripeStatus(
   }
 }
 
-export const processWebhookEvent = action({
+export const processWebhookEvent = internalAction({
   args: { eventId: v.string(), eventType: v.string(), data: v.string() },
   handler: async (ctx, args): Promise<{ success: boolean }> => {
     const { eventId, eventType } = args;

@@ -7,6 +7,7 @@ import {
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { trackFunnelEvent } from "../lib/analytics";
 import { cleanItemForStorage } from "../lib/itemNameParser";
+import { requireCurrentUser } from "../lib/auth";
 
 /**
  * Insert a new variant (from AI seeding or receipt discovery).
@@ -24,6 +25,7 @@ export const upsert = mutation({
     estimatedPrice: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    await requireCurrentUser(ctx);
     // Canonicalize name/size/unit — rejects bare-number sizes like "250"
     // that would otherwise leak into the global catalogue.
     const cleaned = cleanItemForStorage(args.variantName, args.size, args.unit);
@@ -250,6 +252,7 @@ export const bulkUpsert = mutation({
     ),
   },
   handler: async (ctx, args) => {
+    await requireCurrentUser(ctx);
     let inserted = 0;
     let updated = 0;
 

@@ -7,7 +7,6 @@ import {
   effectiveStatus,
   isEffectivelyPremium,
 } from "./lib/featureGating";
-import { trackFunnelEvent } from "./lib/analytics";
 import { normalizeEmailForTombstone } from "./lib/emailNormalizer";
 
 async function requireUser(ctx: MutationCtx) {
@@ -73,51 +72,6 @@ export const getCurrentSubscription = query({
       isActive: isPrem,
       isAdminOverride: !!user.isAdmin,
     };
-  },
-});
-
-/**
- * Create or update subscription (called from Stripe webhook or manually)
- */
-export const upsertSubscription = mutation({
-  args: {
-    plan: v.union(v.literal("free"), v.literal("premium_monthly"), v.literal("premium_annual")),
-    status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")),
-    stripeCustomerId: v.optional(v.string()),
-    stripeSubscriptionId: v.optional(v.string()),
-    currentPeriodStart: v.optional(v.number()),
-    currentPeriodEnd: v.optional(v.number()),
-    trialEndsAt: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const now = Date.now();
-
-    // Track funnel event: subscribed if status is active
-    if (args.status === "active") {
-      await trackFunnelEvent(ctx, user._id, "subscribed");
-    }
-
-    const existing = await ctx.db
-      .query("subscriptions")
-      .withIndex("by_user", q => q.eq("userId", user._id))
-      .order("desc")
-      .first();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        ...args,
-        updatedAt: now,
-      });
-      return existing._id;
-    }
-
-    return await ctx.db.insert("subscriptions", {
-      userId: user._id,
-      ...args,
-      createdAt: now,
-      updatedAt: now,
-    });
   },
 });
 
@@ -191,31 +145,6 @@ export const startFreeTrial = mutation({
     });
 
     return await ctx.db.get(id);
-  },
-});
-
-/**
- * Cancel subscription
- */
-export const cancelSubscription = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-
-    const sub = await ctx.db
-      .query("subscriptions")
-      .withIndex("by_user", q => q.eq("userId", user._id))
-      .order("desc")
-      .first();
-
-    if (!sub) throw new Error("No active subscription");
-
-    await ctx.db.patch(sub._id, {
-      status: "cancelled",
-      updatedAt: Date.now(),
-    });
-
-    return { success: true };
   },
 });
 

@@ -6,7 +6,7 @@ import {
   Linking,
 } from "react-native";
 import { useRouter, type Href} from "expo-router";
-import { useQuery, useMutation, useAction } from "convex/react";
+import { useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useState, useCallback } from "react";
 import { safeHaptics } from "@/lib/haptics/safeHaptics";
@@ -40,8 +40,8 @@ export default function SubscriptionScreen() {
   const plans = useQuery(api.subscriptions.getPlans);
   const pointsBalance = useQuery(api.points.getPointsBalance);
 
-  const cancelSub = useMutation(api.subscriptions.cancelSubscription);
   const createCheckout = useAction(api.stripe.createCheckoutSession);
+  const cancelSub = useAction(api.stripe.cancelSubscription);
   const createPortal = useAction(api.stripe.createPortalSession);
 
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export default function SubscriptionScreen() {
       setShowCancelModal(false);
       alert(
         "Subscription Cancelled",
-        firstName ? `${firstName}, you'll keep access until the end of your billing period.` : "You'll keep access until the end of your billing period."
+        firstName ? `${firstName}, your subscription has been cancelled and you won't be billed again.` : "Your subscription has been cancelled and you won't be billed again."
       );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

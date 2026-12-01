@@ -3,8 +3,6 @@ import type { ActionCtx } from "../_generated/server";
 import { api, internal } from "../_generated/api";
 import { v } from "convex/values";
 import {
-  smartGenerateInstrumented,
-  stripCodeBlocks,
   genAI,
   enforceGeminiQuota,
   GeminiQuotaExhaustedError,
@@ -118,52 +116,6 @@ async function getUserVoiceContext(ctx: ActionCtx): Promise<UserVoiceContext> {
     };
   }
 }
-
-export const parseVoiceCommand = action({
-  args: {
-    transcript: v.string(),
-    currentScreen: v.string(),
-    activeListId: v.optional(v.id("shoppingLists")),
-    activeListName: v.optional(v.string()),
-    recentLists: v.array(v.object({ id: v.string(), name: v.string() })),
-  },
-  handler: async (ctx, args): Promise<VoiceAssistantResponse> => {
-    // Enforce Gemini free tier RPD quota
-    try {
-      await enforceGeminiQuota(ctx);
-    } catch (e) {
-      if (e instanceof GeminiQuotaExhaustedError) {
-        return { type: "error", text: "AI capacity reached for today. Please try again tomorrow." };
-      }
-      throw e;
-    }
-
-    const prompt = `Parse this UK grocery voice command: "${args.transcript}".
-Recent lists: ${args.recentLists.map(l => l.name).join(", ")}.
-Return JSON with action, listName, matchedListId, items, confidence.`;
-
-    try {
-      const { result: raw, metrics: aiMetrics } = await smartGenerateInstrumented(prompt, "parseVoiceCommand", { temperature: 0.2 });
-
-      // Track successful AI call with provider metrics
-      await ctx.runMutation(api.aiUsage.trackAICall, {
-        feature: "voice",
-        provider: aiMetrics.provider,
-        inputTokens: aiMetrics.inputTokens,
-        outputTokens: aiMetrics.outputTokens,
-        estimatedCostUsd: aiMetrics.estimatedCostUsd,
-        isVision: false,
-        isFallback: aiMetrics.isFallback,
-      });
-
-      return JSON.parse(stripCodeBlocks(raw));
-    } catch (error) {
-      console.error("parseVoiceCommand failed:", error);
-      try { await ctx.runMutation(api.aiUsage.trackAICallError, { feature: "voice" }); } catch {}
-      return { type: "error", text: "Sorry, I couldn't understand that command." };
-    }
-  },
-});
 
 export const voiceAssistant = action({
   args: {
