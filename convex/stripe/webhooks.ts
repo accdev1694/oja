@@ -3,7 +3,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
-import { getSubscriptionPeriod, isCancelScheduled, mapStripeStatus, SubscriptionEventData } from "./subscriptionEvent";
+import { getPlan, getScheduledEnd, getSubscriptionPeriod, isStaleEvent, mapStripeStatus, pickSubscriptionRow, SubscriptionEventData } from "./subscriptionEvent";
 
 /** Minimal shape of a Stripe webhook event data object. */
 interface StripeEventData extends SubscriptionEventData {
@@ -23,7 +23,7 @@ async function getStripeClient() {
 }
 
 export const processWebhookEvent = internalAction({
-  args: { eventId: v.string(), eventType: v.string(), data: v.string() },
+  args: { eventId: v.string(), eventType: v.string(), data: v.string(), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ success: boolean }> => {
     const { eventId, eventType } = args;
     const data = JSON.parse(args.data) as StripeEventData;
@@ -61,46 +61,43 @@ export const processWebhookEvent = internalAction({
           const sub = data;
           const period = getSubscriptionPeriod(sub);
           // H3 fix: Add null checks for optional Stripe data
+          // Throwing marks the event failed, so Stripe retries instead of losing it.
           if (!sub.customer || !sub.id || !sub.status || !period) {
-            console.warn(`[Webhook] customer.subscription.updated missing required fields`);
-            break;
+            throw new Error("customer.subscription.updated missing required fields");
           }
           const status = mapStripeStatus(sub.status);
           // Not settled yet (e.g. first payment pending): leave access as it is.
           if (!status) break;
+          const scheduledEnd = getScheduledEnd(sub, period.end);
           await ctx.runMutation(internal.stripe.handleSubscriptionUpdated, {
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
             status,
-            cancelAtPeriodEnd: isCancelScheduled(sub),
+            cancelAtPeriodEnd: scheduledEnd !== null,
             currentPeriodStart: period.start * 1000,
-            currentPeriodEnd: period.end * 1000,
-            plan: sub.metadata?.planId,
+            currentPeriodEnd: (scheduledEnd ?? period.end) * 1000,
+            plan: getPlan(sub, { monthly: process.env.STRIPE_PRICE_MONTHLY, annual: process.env.STRIPE_PRICE_ANNUAL }),
+            eventCreated: args.eventCreated,
           });
           break;
         }
         case "customer.subscription.deleted": {
-          if (!data.customer) {
-            console.warn(`[Webhook] customer.subscription.deleted missing customer`);
-            break;
-          }
-          await ctx.runMutation(internal.stripe.handleSubscriptionDeleted, { stripeCustomerId: data.customer });
+          if (!data.customer) throw new Error("customer.subscription.deleted missing customer");
+          await ctx.runMutation(internal.stripe.handleSubscriptionDeleted, {
+            stripeCustomerId: data.customer,
+            stripeSubscriptionId: data.id,
+            eventCreated: args.eventCreated,
+          });
           break;
         }
         case "invoice.payment_failed": {
-          if (!data.customer) {
-            console.warn(`[Webhook] invoice.payment_failed missing customer`);
-            break;
-          }
+          if (!data.customer) throw new Error("invoice.payment_failed missing customer");
           await ctx.runMutation(internal.stripe.handlePaymentFailed, { stripeCustomerId: data.customer });
           break;
         }
         case "invoice.created": {
           // H3 fix: Add null checks for optional Stripe data
-          if (!data.customer || !data.id) {
-            console.warn(`[Webhook] invoice.created missing customer or id`);
-            break;
-          }
+          if (!data.customer || !data.id) throw new Error("invoice.created missing customer or id");
           const isSubscriptionInvoice = data.billing_reason === "subscription_cycle" || data.billing_reason === "subscription_create";
           if (isSubscriptionInvoice && data.status === "draft") {
             const creditResult = await ctx.runMutation(internal.stripe.reservePoints, {
@@ -117,7 +114,7 @@ export const processWebhookEvent = internalAction({
                   amount: -creditAmountPence,
                   currency: "gbp",
                   description: `Oja Points redemption (${creditResult.pointsApplied} pts applied)`,
-                });
+                }, { idempotencyKey: `oja_points_${data.id}` }); // a retried event must not credit twice
                 await ctx.runMutation(internal.stripe.confirmPointsRedemption, {
                   reservationId: creditResult.reservationId,
                   stripeInvoiceItemId: invoiceItem.id,
@@ -139,54 +136,6 @@ export const processWebhookEvent = internalAction({
       await ctx.runMutation(internal.stripe.markWebhookFailed, { eventId, error: String(error) });
       throw error;
     }
-  },
-});
-
-export const checkWebhookProcessed = internalQuery({
-  args: { eventId: v.string() },
-  handler: async (ctx, args) => {
-    return await ctx.db.query("processedWebhooks").withIndex("by_event_id", q => q.eq("eventId", args.eventId)).first();
-  },
-});
-
-export const markWebhookProcessing = internalMutation({
-  args: { eventId: v.string(), eventType: v.string() },
-  handler: async (ctx, args) => {
-    // C1 fix: Atomic check-and-insert to prevent race condition
-    // If already exists, return the existing status instead of inserting
-    const existing = await ctx.db
-      .query("processedWebhooks")
-      .withIndex("by_event_id", (q) => q.eq("eventId", args.eventId))
-      .first();
-
-    if (existing) {
-      return { alreadyExists: true, status: existing.status };
-    }
-
-    await ctx.db.insert("processedWebhooks", {
-      eventId: args.eventId,
-      eventType: args.eventType,
-      processedAt: Date.now(),
-      status: "processing",
-    });
-
-    return { alreadyExists: false, status: "processing" };
-  },
-});
-
-export const markWebhookComplete = internalMutation({
-  args: { eventId: v.string() },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db.query("processedWebhooks").withIndex("by_event_id", q => q.eq("eventId", args.eventId)).first();
-    if (existing) await ctx.db.patch(existing._id, { status: "completed", processedAt: Date.now() });
-  },
-});
-
-export const markWebhookFailed = internalMutation({
-  args: { eventId: v.string(), error: v.string() },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db.query("processedWebhooks").withIndex("by_event_id", q => q.eq("eventId", args.eventId)).first();
-    if (existing) await ctx.db.patch(existing._id, { status: "failed", error: args.error, processedAt: Date.now() });
   },
 });
 
@@ -217,7 +166,7 @@ export const handleCheckoutCompleted = internalMutation({
         stripeCustomerId: args.stripeCustomerId,
         stripeSubscriptionId: args.stripeSubscriptionId,
         currentPeriodStart: now,
-        currentPeriodEnd: now + 30 * 24 * 60 * 60 * 1000,
+        currentPeriodEnd: now + (plan === "premium_annual" ? 365 : 30) * 24 * 60 * 60 * 1000,
         createdAt: now,
         updatedAt: now,
       });
@@ -275,10 +224,12 @@ export const handleCheckoutCompleted = internalMutation({
 });
 
 export const handleSubscriptionUpdated = internalMutation({
-  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()) },
+  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const sub = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).first();
-    if (!sub) return;
+    const rows = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).collect();
+    const sub = pickSubscriptionRow(rows, args.stripeSubscriptionId);
+    const grantsAccess = args.status === "active" || args.status === "trial";
+    if (!sub || isStaleEvent(sub, { stripeSubscriptionId: args.stripeSubscriptionId, eventCreated: args.eventCreated, grantsAccess })) return;
 
     const previousPlan = sub.plan;
     const previousStatus = sub.status;
@@ -291,6 +242,7 @@ export const handleSubscriptionUpdated = internalMutation({
       currentPeriodStart: args.currentPeriodStart,
       currentPeriodEnd: args.currentPeriodEnd,
       cancelAtPeriodEnd: args.cancelAtPeriodEnd ?? false,
+      lastStripeEventAt: args.eventCreated,
       updatedAt: Date.now(),
     });
 
@@ -306,7 +258,7 @@ export const handleSubscriptionUpdated = internalMutation({
       });
     }
     // Catch downgrades that arrive via `customer.subscription.updated` (e.g.
-    // cancel-at-period-end → cancelled, past_due → cancelled). Only skip prune
+    // unpaid → cancelled, paused → expired). Only skip prune
     // for the trial→expired path — that's the one the trial-expiry cron
     // handles. `trial → cancelled` must still prune here because `expireTrials`
     // only scans `status === "trial"` rows, so a trial user who cancels
@@ -334,12 +286,13 @@ export const handleSubscriptionUpdated = internalMutation({
 });
 
 export const handleSubscriptionDeleted = internalMutation({
-  args: { stripeCustomerId: v.string() },
+  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.optional(v.string()), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const sub = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).first();
-    if (!sub) return;
+    const rows = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).collect();
+    const sub = pickSubscriptionRow(rows, args.stripeSubscriptionId);
+    if (!sub || isStaleEvent(sub, { stripeSubscriptionId: args.stripeSubscriptionId, eventCreated: args.eventCreated, grantsAccess: false })) return;
     const wasPremium = sub.status === "active" || sub.status === "trial";
-    await ctx.db.patch(sub._id, { status: "expired", updatedAt: Date.now() });
+    await ctx.db.patch(sub._id, { status: "expired", lastStripeEventAt: args.eventCreated, updatedAt: Date.now() });
 
     // Mirror the trial-expiry cron's prune behaviour so users who cancel mid-
     // cycle also get their pantry trimmed to the free-tier cap. Skip if the
@@ -379,7 +332,8 @@ export const handleSubscriptionDeleted = internalMutation({
 export const handlePaymentFailed = internalMutation({
   args: { stripeCustomerId: v.string() },
   handler: async (ctx, args) => {
-    const sub = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).first();
+    const rows = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).collect();
+    const sub = pickSubscriptionRow(rows);
     if (!sub) return;
     await ctx.db.insert("notifications", {
       userId: sub.userId,

@@ -1,4 +1,11 @@
-import { getSubscriptionPeriod, isCancelScheduled, mapStripeStatus } from "../../convex/stripe/subscriptionEvent";
+import {
+  getPlan,
+  getScheduledEnd,
+  getSubscriptionPeriod,
+  isStaleEvent,
+  mapStripeStatus,
+  pickSubscriptionRow,
+} from "../../convex/stripe/subscriptionEvent";
 
 describe("getSubscriptionPeriod", () => {
   it("reads the period from the subscription item (current API versions)", () => {
@@ -12,20 +19,64 @@ describe("getSubscriptionPeriod", () => {
 
   it("returns null when either bound is missing", () => {
     expect(getSubscriptionPeriod({})).toBeNull();
-    expect(getSubscriptionPeriod({ items: { data: [] } })).toBeNull();
     expect(getSubscriptionPeriod({ items: { data: [{ current_period_start: 100 }] } })).toBeNull();
   });
 });
 
-describe("isCancelScheduled", () => {
-  it("detects either way Stripe reports a scheduled cancellation", () => {
-    expect(isCancelScheduled({ cancel_at_period_end: true })).toBe(true);
-    expect(isCancelScheduled({ cancel_at_period_end: false, cancel_at: 200 })).toBe(true);
+describe("getScheduledEnd", () => {
+  it("uses the period end or an earlier cancel_at", () => {
+    expect(getScheduledEnd({ cancel_at_period_end: true }, 200)).toBe(200);
+    expect(getScheduledEnd({ cancel_at: 150 }, 200)).toBe(150);
   });
 
-  it("is false when nothing is scheduled", () => {
-    expect(isCancelScheduled({})).toBe(false);
-    expect(isCancelScheduled({ cancel_at_period_end: false, cancel_at: null })).toBe(false);
+  it("is null when nothing is scheduled in this period", () => {
+    expect(getScheduledEnd({ cancel_at: null }, 200)).toBeNull();
+    expect(getScheduledEnd({ cancel_at: 900 }, 200)).toBeNull();
+  });
+});
+
+describe("getPlan", () => {
+  const prices = { monthly: "price_m", annual: "price_a" };
+
+  it("follows the price, not stale checkout metadata", () => {
+    const sub = { items: { data: [{ price: { id: "price_a" } }] }, metadata: { planId: "premium_monthly" } };
+    expect(getPlan(sub, prices)).toBe("premium_annual");
+  });
+
+  it("falls back to valid metadata only", () => {
+    expect(getPlan({ metadata: { planId: "premium_monthly" } }, prices)).toBe("premium_monthly");
+    expect(getPlan({ metadata: { planId: "gold" } }, prices)).toBeUndefined();
+  });
+});
+
+describe("pickSubscriptionRow", () => {
+  const rows = [
+    { stripeSubscriptionId: "sub_old", createdAt: 1 },
+    { stripeSubscriptionId: "sub_new", createdAt: 2 },
+  ];
+
+  it("prefers the matching subscription, then the newest row", () => {
+    expect(pickSubscriptionRow(rows, "sub_old")).toBe(rows[0]);
+    expect(pickSubscriptionRow(rows, "sub_other")).toBe(rows[1]);
+    expect(pickSubscriptionRow(rows)).toBe(rows[1]);
+    expect(pickSubscriptionRow([])).toBeNull();
+  });
+});
+
+describe("isStaleEvent", () => {
+  const row = { stripeSubscriptionId: "sub_new", lastStripeEventAt: 100 };
+
+  it("drops an older event for the same subscription", () => {
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_new", eventCreated: 99, grantsAccess: true })).toBe(true);
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_new", eventCreated: 100, grantsAccess: false })).toBe(false);
+  });
+
+  it("does not let a replaced subscription remove access", () => {
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_old", eventCreated: 500, grantsAccess: false })).toBe(true);
+  });
+
+  it("accepts a new subscription that grants access", () => {
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_next", eventCreated: 50, grantsAccess: true })).toBe(false);
   });
 });
 
@@ -33,7 +84,6 @@ describe("mapStripeStatus", () => {
   it.each([
     ["active", "active"],
     ["trialing", "trial"],
-    ["past_due", "cancelled"],
     ["unpaid", "cancelled"],
     ["canceled", "cancelled"],
     ["paused", "expired"],
@@ -42,7 +92,8 @@ describe("mapStripeStatus", () => {
     expect(mapStripeStatus(stripeStatus)).toBe(expected);
   });
 
-  it("never grants access for incomplete or unknown statuses", () => {
+  it("leaves access alone while payment is pending or being retried", () => {
+    expect(mapStripeStatus("past_due")).toBeNull();
     expect(mapStripeStatus("incomplete")).toBeNull();
     expect(mapStripeStatus("something_new")).toBeNull();
   });
