@@ -39,10 +39,10 @@ test.describe("8. Profile & Settings", () => {
   }) => {
     await profile.goto();
 
-    // Header: "Hey, Oloche"
+    // Header: "My Profile"
     await expect(profile.headerGreeting).toBeVisible();
     const greetingText = await profile.headerGreeting.textContent();
-    expect(greetingText).toContain("Hey");
+    expect(greetingText).toContain("My Profile");
   });
 
   test("8.2 TC-PROF-001 — profile shows account section with name and email", async ({

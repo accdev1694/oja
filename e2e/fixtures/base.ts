@@ -148,7 +148,7 @@ export async function navigateToTab(
 
   // Verify the tab content loaded by checking for tab-specific content
   const tabVerify: Record<string, () => Promise<boolean>> = {
-    Pantry: () => page.getByText("My Stock", { exact: false }).isVisible().catch(() => false),
+    Pantry: () => page.getByText("Pantry", { exact: false }).isVisible().catch(() => false),
     Lists: () => page.getByText("Shopping Lists", { exact: false }).isVisible().catch(() => false),
     Scan: () => page.getByText("Scan", { exact: false }).first().isVisible().catch(() => false),
     Profile: () => page.getByText("Profile", { exact: false }).first().isVisible().catch(() => false),
@@ -158,7 +158,7 @@ export async function navigateToTab(
   const contentLoaded = await tabVerify[tab]();
   if (!contentLoaded) {
     const tabMap: Record<string, string> = {
-      Pantry: "Stock",
+      Pantry: "Pantry",
       Lists: "Lists",
       Scan: "Scan",
       Profile: "Profile",

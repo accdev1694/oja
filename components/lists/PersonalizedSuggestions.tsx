@@ -7,7 +7,8 @@ import { api } from "@/convex/_generated/api";
 import { colors, typography, spacing, borderRadius, GlassCard } from "@/components/ui/glass";
 import * as Haptics from "expo-haptics";
 import { Id } from "@/convex/_generated/dataModel";
-import { cleanItemForStorage, formatItemDisplay } from "@/convex/lib/itemNameParser";
+import { cleanItemForStorage } from "@/convex/lib/itemNameParser";
+import { formatItemLabel } from "@/lib/text/displayFormat";
 
 interface PersonalizedSuggestionsProps {
   activeListId?: Id<"shoppingLists">;
@@ -78,7 +79,7 @@ export const PersonalizedSuggestions = ({ activeListId, onItemAdded }: Personali
         {suggestions.map((item, index) => {
           // Use centralized formatter for consistent display
           const cleaned = cleanItemForStorage(item.name, item.size, item.unit);
-          const fullDisplayName = formatItemDisplay(cleaned.name, cleaned.size, cleaned.unit);
+          const fullDisplayName = formatItemLabel(cleaned.name, cleaned.size, cleaned.unit);
 
           return (
             <Pressable

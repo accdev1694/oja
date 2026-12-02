@@ -15,7 +15,6 @@ import {
   colors,
   spacing,
 } from "@/components/ui/glass";
-import { useCurrentUser } from "@/hooks";
 import { ActiveListsContent } from "@/components/lists/ActiveListsContent";
 import { HistoryListsContent } from "@/components/lists/HistoryListsContent";
 import { ListsHeaderActions } from "@/components/lists/ListsHeaderActions";
@@ -32,7 +31,6 @@ import { useHintSequence } from "@/hooks/useHintSequence";
 import { useListsScreen } from "@/hooks/useListsScreen";
 
 export default function ListsScreen() {
-  const { firstName } = useCurrentUser();
 
   const {
     lists, history, activeShared, displayList, isLoaded, hasAnyActiveLists, unreadCount,
@@ -158,7 +156,7 @@ export default function ListsScreen() {
     return (
       <GlassScreen>
         <SimpleHeader
-          title={firstName ? `${firstName}'s Lists` : "Shopping Lists"}
+          title="Shopping Lists"
           accentColor={colors.semantic.lists}
           subtitle="Loading your lists..."
         />
@@ -176,7 +174,7 @@ export default function ListsScreen() {
       {/* Header with actions */}
       <View ref={headerRef}>
         <SimpleHeader
-          title={firstName ? `${firstName}'s Lists` : "Shopping Lists"}
+          title="Shopping Lists"
           accentColor={colors.semantic.lists}
           subtitle={subtitle}
           rightElement={
@@ -294,7 +292,7 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   bottomSpacer: {
-    height: 140,
+    height: 180,
   },
   tabContainer: {
     marginHorizontal: spacing.lg,

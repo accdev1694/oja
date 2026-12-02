@@ -10,6 +10,8 @@ import { getUserListPermissions } from "../partners";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
+import { resolveCategory } from "../lib/priceKeywords";
+import { listSourceFromPantry } from "../lib/priceSource";
 import { enrichGlobalFromProductScan } from "../lib/globalEnrichment";
 import { Id } from "../_generated/dataModel";
 
@@ -46,13 +48,14 @@ export const addBatchFromScan = mutation({
         bumped++;
       } else {
         const cleaned = cleanItemForStorage(item.name, item.size, item.unit);
+        const category = resolveCategory(cleaned.name, item.category) ?? item.category;
 
         // Zero-blank-price: fallback to emergency estimate when scan has no price
         let finalPrice = item.estimatedPrice;
         let priceSource = "ai" as "personal" | "crowdsourced" | "ai" | "manual";
         let priceConfidence = 0.5;
         if (finalPrice === undefined) {
-          const emergency = getEmergencyPriceEstimate(cleaned.name, item.category);
+          const emergency = getEmergencyPriceEstimate(cleaned.name, category);
           finalPrice = emergency.price;
           priceSource = "ai";
           priceConfidence = 0.3;
@@ -62,7 +65,7 @@ export const addBatchFromScan = mutation({
           listId: args.listId,
           userId: user._id,
           name: cleaned.name,
-          category: item.category,
+          category,
           quantity: item.quantity || 1,
           size: cleaned.size,
           unit: cleaned.unit,
@@ -116,6 +119,7 @@ export const addItemMidShop = mutation({
       listId: args.listId,
       userId: user._id,
       name: cleaned.name,
+      category: resolveCategory(cleaned.name),
       size: cleaned.size,
       unit: cleaned.unit,
       quantity: args.quantity,
@@ -164,8 +168,8 @@ export const addFromPantryBulk = mutation({
 
       // Zero-blank-price: fallback to emergency estimate when pantry has no price
       let estimatedPrice = pantryItem.lastPrice;
-      let priceSource: "personal" | "crowdsourced" | "ai" | "manual" = "personal";
-      let priceConfidence = 0.8;
+      let priceSource = listSourceFromPantry(pantryItem.priceSource);
+      let priceConfidence = priceSource === "ai" ? 0.5 : 0.8;
       if (estimatedPrice === undefined) {
         const emergency = getEmergencyPriceEstimate(cleaned.name, pantryItem.category);
         estimatedPrice = emergency.price;
@@ -208,25 +212,28 @@ export const addAndSeedPantry = mutation({
     size: v.optional(v.string()),
     unit: v.optional(v.string()),
     estimatedPrice: v.optional(v.number()),
+    priceSource: v.optional(v.literal("manual")),
     force: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ status: string; itemId?: Id<"listItems">; existingItemId?: Id<"listItems">; [key: string]: unknown }> => {
     const user = await requireUser(ctx);
 
+    const category = resolveCategory(args.name, args.category) ?? args.category;
     const pantryId: Id<"pantryItems"> = await ctx.runMutation(api.pantryItems.create, {
       name: args.name,
-      category: args.category,
+      category,
       stockLevel: "out" as const,
     });
 
     return await ctx.runMutation(api.listItems.create, {
       listId: args.listId,
       name: args.name,
-      category: args.category,
+      category,
       quantity: args.quantity,
       size: args.size,
       unit: args.unit,
       estimatedPrice: args.estimatedPrice,
+      priceSource: args.priceSource,
       pantryItemId: pantryId,
       force: args.force ?? false,
     });

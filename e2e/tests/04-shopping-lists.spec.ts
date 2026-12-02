@@ -1000,7 +1000,7 @@ test.describe("Suite 3: Shopping Lists", () => {
 
     // Just verify we can navigate to pantry and it loads
     const hasPantry = await page
-      .getByText("Stock", { exact: false })
+      .getByText("Pantry", { exact: false })
       .or(page.getByText("Pantry", { exact: false }))
       .first()
       .isVisible()

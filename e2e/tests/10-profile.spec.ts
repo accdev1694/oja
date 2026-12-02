@@ -118,7 +118,7 @@ test.describe("10. Profile & Account Management", () => {
     await profile.goto();
 
     const alerts = page
-      .getByText("Stock Alert", { exact: false })
+      .getByText("Pantry Alert", { exact: false })
       .or(page.getByText("out of stock", { exact: false }))
       .or(page.getByText("low stock", { exact: false }));
 

@@ -11,6 +11,8 @@ import { getUserListPermissions } from "../partners";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { isValidSize as isSizeValid, cleanItemForStorage } from "../lib/itemNameParser";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
+import { resolveCategory } from "../lib/priceKeywords";
+import { listSourceFromPantry } from "../lib/priceSource";
 import { Id } from "../_generated/dataModel";
 import { checkRateLimit as performRateLimitCheck } from "../lib/rateLimit";
 
@@ -64,26 +66,38 @@ export const create = mutation({
     let priceConfidence = args.priceConfidence;
     let pantryItemId = args.pantryItemId;
 
+    const category = resolveCategory(name, args.category);
+
     // Check pantry for size/price hints
+    let pantry = pantryItemId ? await ctx.db.get(pantryItemId) : null;
+    if (pantry && pantry.userId !== user._id) pantry = null;
     if (!pantryItemId) {
-      const existingPantry = await findDuplicatePantryItem(ctx, user._id, name, size);
-      if (existingPantry) {
-        pantryItemId = existingPantry._id;
-        if (!size && existingPantry.defaultSize) {
-          size = existingPantry.defaultSize;
-          unit = existingPantry.defaultUnit;
-        }
-        if (estimatedPrice === undefined && existingPantry.lastPrice != null) {
-          estimatedPrice = existingPantry.lastPrice;
-          priceSource = "personal";
-          priceConfidence = 0.8;
-        }
+      pantry = await findDuplicatePantryItem(ctx, user._id, name, size);
+      if (pantry) pantryItemId = pantry._id;
+    }
+    if (pantry) {
+      if (!size && pantry.defaultSize) {
+        size = pantry.defaultSize;
+        unit = pantry.defaultUnit;
       }
+      if (estimatedPrice === undefined && pantry.lastPrice != null) {
+        estimatedPrice = pantry.lastPrice;
+        priceSource = listSourceFromPantry(pantry.priceSource);
+        priceConfidence = priceSource === "ai" ? 0.5 : 0.8;
+      }
+    }
+
+    // A price is only "real" when the caller says so (or it is the pantry's own
+    // receipt price). Anything unlabelled is marked as an estimate.
+    if (estimatedPrice !== undefined && priceSource === undefined) {
+      priceSource =
+        pantry?.lastPrice === estimatedPrice ? listSourceFromPantry(pantry?.priceSource) : "ai";
+      priceConfidence = priceConfidence ?? 0.5;
     }
 
     // Apply emergency estimates if needed
     if (estimatedPrice === undefined || !isSizeValid(size, unit)) {
-      const emergency = getEmergencyPriceEstimate(name, args.category);
+      const emergency = getEmergencyPriceEstimate(name, category);
       if (estimatedPrice === undefined) {
         estimatedPrice = emergency.price;
         priceSource = "ai";
@@ -120,7 +134,7 @@ export const create = mutation({
       userId: user._id,
       pantryItemId,
       name: cleaned.name,
-      category: args.category,
+      category,
       quantity: args.quantity,
       size: cleaned.size,
       unit: cleaned.unit,

@@ -4,6 +4,7 @@ import {
   normalizeItemName,
   calculateSimilarity,
 } from "./lib/fuzzyMatch";
+import { conflictsWithQuery } from "./lib/itemQualifiers";
 
 /**
  * Search for item suggestions based on user input.
@@ -268,7 +269,9 @@ export const searchItems = query({
     // Word-matched candidates (passed word-boundary check) bypass the floor
     const minFloor = normalizedTerm.length < 4 ? 40 : 50;
     const filtered = scored.filter(
-      (c) => c.isExactMatch || c.wordMatch || c.similarity >= minFloor
+      (c) =>
+        c.isExactMatch ||
+        (!conflictsWithQuery(term, c.name) && (c.wordMatch || c.similarity >= minFloor))
     );
 
     // Sort: exact matches first, then by source priority, then by similarity

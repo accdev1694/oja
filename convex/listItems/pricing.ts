@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "../_generated/server";
+import { internalMutation, internalQuery, mutation } from "../_generated/server";
 import { api } from "../_generated/api";
 import {
   requireUser,
@@ -52,7 +52,9 @@ export const refreshListPrices = mutation({
     // Filter to items that need price refresh
     const refreshableItems = items.filter(item => !item.isChecked && !item.priceOverride);
     const emptyChanges: { name: string; oldPrice?: number; newPrice: number }[] = [];
-    if (refreshableItems.length === 0) return { updated: 0, total: items.length, changes: emptyChanges };
+    if (refreshableItems.length === 0) {
+      return { updated: 0, total: items.length, withoutPriceData: 0, changes: emptyChanges };
+    }
 
     // Batch fetch: user's priceHistory for all item names (single query)
     const allPersonalHistory = await ctx.db
@@ -85,6 +87,7 @@ export const refreshListPrices = mutation({
     }
 
     let updated = 0;
+    let withoutPriceData = 0;
     const now = Date.now();
     const changes: { name: string; oldPrice?: number; newPrice: number }[] = [];
 
@@ -117,8 +120,11 @@ export const refreshListPrices = mutation({
       }
 
       // Layer 3: Emergency fallback - zero-blank-price policy
-      // Apply if Layers 1+2 failed AND item has no price or stale AI price
-      if (newPrice === undefined && (item.estimatedPrice === undefined || item.priceSource === "ai")) {
+      // Apply if Layers 1+2 failed AND item has no price or only an earlier
+      // rough estimate (never overwrite a better, higher-confidence AI price)
+      if (newPrice === undefined) withoutPriceData++;
+      const isRoughEstimate = item.priceSource === "ai" && (item.priceConfidence ?? 0) <= 0.3;
+      if (newPrice === undefined && (item.estimatedPrice === undefined || isRoughEstimate)) {
         const emergency = getEmergencyPriceEstimate(item.name, item.category);
         newPrice = emergency.price;
         newSource = "ai";
@@ -144,7 +150,7 @@ export const refreshListPrices = mutation({
     }
 
     if (updated > 0) await recalculateListTotal(ctx, args.listId);
-    return { updated, total: items.length, changes };
+    return { updated, total: items.length, withoutPriceData, changes };
   },
 });
 
@@ -220,5 +226,36 @@ export const applyHealthSwap = mutation({
 
     await recalculateListTotal(ctx, args.listId);
     return newItemId;
+  },
+});
+
+/** Item details for AI price refinement; null unless the caller may edit it. */
+export const getForRefine = internalQuery({
+  args: { itemId: v.id("listItems") },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const item = await ctx.db.get(args.itemId);
+    if (!item || item.isChecked || item.priceOverride || item.priceSource !== "ai") return null;
+    const perms = await getUserListPermissions(ctx, item.listId, user._id);
+    if (!perms.canEdit) return null;
+    const list = await ctx.db.get(item.listId);
+    return { name: item.name, storeName: list?.storeName };
+  },
+});
+
+export const applyRefinedPrice = internalMutation({
+  args: { itemId: v.id("listItems"), price: v.number() },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.itemId);
+    // Re-check: the user may have typed a price or ticked it off meanwhile
+    if (!item || item.isChecked || item.priceOverride || item.priceSource !== "ai") return false;
+    if (!(args.price > 0) || args.price === item.estimatedPrice) return false;
+    await ctx.db.patch(args.itemId, {
+      estimatedPrice: args.price,
+      priceConfidence: 0.5,
+      updatedAt: Date.now(),
+    });
+    await recalculateListTotal(ctx, item.listId);
+    return true;
   },
 });

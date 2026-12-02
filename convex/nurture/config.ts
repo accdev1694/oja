@@ -1,3 +1,5 @@
+import { getTrialDaysLeft } from "../stripe/trialDays";
+
 // =============================================================================
 // NURTURE SEQUENCE CONFIGURATION
 // =============================================================================
@@ -127,8 +129,9 @@ export function getDaysSinceSignup(createdAt: number): number {
 export function getDaysUntilTrialEnd(trialEndsAt: number | undefined): number | null {
   if (!trialEndsAt) return null;
   const now = Date.now();
-  const diffMs = trialEndsAt - now;
-  return Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  if (trialEndsAt > now) return getTrialDaysLeft(trialEndsAt, now);
+  // Ended trials stay zero-or-negative so "trial ended" messages fire only on the day
+  return Math.ceil((trialEndsAt - now) / (24 * 60 * 60 * 1000));
 }
 
 export function getDaysInactive(lastActiveAt: number | undefined): number {

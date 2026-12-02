@@ -3,7 +3,7 @@ import { View, Text } from "react-native";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors } from "@/components/ui/glass";
-import { formatItemDisplay } from "@/convex/lib/itemNameParser";
+import { formatItemLabel } from "@/lib/text/displayFormat";
 import { styles } from "./styles";
 
 interface AddedFeedbackItem {
@@ -12,6 +12,7 @@ interface AddedFeedbackItem {
   size?: string;
   unit?: string;
   price?: number;
+  alsoInPantry?: boolean;
 }
 
 interface FeedbackPillsProps {
@@ -35,10 +36,10 @@ export const FeedbackPills = ({ addedThisSession }: FeedbackPillsProps) => {
             size={14}
             color={colors.accent.primary}
           />
-          <Text style={styles.feedbackText} numberOfLines={1}>
-            {formatItemDisplay(item.name, item.size, item.unit)}
+          <Text style={styles.feedbackText} numberOfLines={2}>
+            {formatItemLabel(item.name, item.size, item.unit)}
             {item.price != null ? ` \u00B7 \u00A3${item.price.toFixed(2)}` : ""}
-            {" added"}
+            {item.alsoInPantry ? " added to list and pantry" : " added"}
           </Text>
         </Animated.View>
       ))}

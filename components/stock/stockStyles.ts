@@ -9,11 +9,6 @@ import {
 /** Sentinel value for the Essentials section title */
 export const ESSENTIALS_SECTION_TITLE = "\u2605 Essentials";
 
-/** Simple greeting with optional name */
-export function getGreeting(firstName?: string) {
-  return firstName ? `Hello, ${firstName}` : "Hello";
-}
-
 /** Determine which lifecycle tier an item belongs to */
 export function getItemTier(item: { pinned?: boolean; purchaseCount?: number; status?: string }): 1 | 2 | 3 {
   if (item.status === "archived") return 3;

@@ -22,6 +22,7 @@ interface PriceChange {
 interface RefreshResult {
   updated: number;
   total: number;
+  withoutPriceData?: number;
   changes: PriceChange[];
 }
 
@@ -65,7 +66,7 @@ export function useListPriceRefresh(
     haptic("light");
     setIsRefreshingPrices(true);
     try {
-      const { updated, total, changes } = await refreshPrices({ listId });
+      const { updated, total, changes, withoutPriceData = 0 } = await refreshPrices({ listId });
       haptic("success");
       const id = nextFlashId("list-refresh");
       if (total === 0) {
@@ -75,6 +76,13 @@ export function useListPriceRefresh(
           icon: "playlist-remove",
           title: "Nothing to refresh",
           body: "This list has no items yet, so there are no prices to update.",
+        });
+      } else if (updated === 0 && withoutPriceData > 0) {
+        onFlash({
+          id,
+          tone: "info",
+          title: "No price data yet",
+          body: `Nothing changed. We don't have price data yet for ${withoutPriceData} of ${total} item${total !== 1 ? "s" : ""}.`,
         });
       } else if (updated === 0) {
         onFlash({

@@ -54,7 +54,7 @@ export function SettingsSection({
               <View style={styles.settingDivider} />
               <View style={styles.settingRow}>
                 <View style={styles.settingInfo}>
-                  <Text style={styles.settingTitle}>Stock Reminders</Text>
+                  <Text style={styles.settingTitle}>Pantry Reminders</Text>
                   <Text style={styles.settingSubtitle}>Wed & Fri pantry checks</Text>
                 </View>
                 <GlassCheckbox

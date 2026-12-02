@@ -28,12 +28,16 @@ const ListsHeaderActions = React.memo(function ListsHeaderActions({
           style={[styles.addButton, isCreating && { opacity: 0.5 }]}
           onPress={onCreateListFlow}
           disabled={isCreating}
+          accessibilityRole="button"
+          accessibilityLabel="Create new list"
         >
           <MaterialCommunityIcons name="plus" size={18} color={colors.accent.primary} />
         </Pressable>
       )}
       <Pressable
         onPress={onShowNotifications}
+        accessibilityRole="button"
+        accessibilityLabel="Notifications"
         style={styles.bellButton}
         hitSlop={8}
       >

@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { Id } from "../_generated/dataModel";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
+import { applyPointsToInvoice } from "./invoiceCredit";
 import { getPlan, getScheduledEnd, getSubscriptionPeriod, isStaleEvent, mapStripeStatus, pickSubscriptionRow, SubscriptionEventData } from "./subscriptionEvent";
 
 /** Minimal shape of a Stripe webhook event data object. */
@@ -13,13 +13,6 @@ interface StripeEventData extends SubscriptionEventData {
   status?: string;
   billing_reason?: string;
   metadata?: Record<string, string>;
-}
-
-async function getStripeClient() {
-  const Stripe = (await import("stripe")).default;
-  return new Stripe(process.env.STRIPE_SECRET_KEY!, {
-    apiVersion: "2026-01-28.clover" as const,
-  });
 }
 
 export const processWebhookEvent = internalAction({
@@ -75,6 +68,7 @@ export const processWebhookEvent = internalAction({
           await ctx.runMutation(internal.stripe.handleSubscriptionUpdated, {
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
+            userId: sub.metadata?.convexUserId,
             status,
             cancelAtPeriodEnd: scheduledEnd !== null,
             currentPeriodStart: period.start * 1000,
@@ -101,37 +95,12 @@ export const processWebhookEvent = internalAction({
         case "invoice.created": {
           // H3 fix: Add null checks for optional Stripe data
           if (!data.customer || !data.id) throw new Error("invoice.created missing customer or id");
-          const isSubscriptionInvoice = data.billing_reason === "subscription_cycle" || data.billing_reason === "subscription_create";
-          if (isSubscriptionInvoice && data.status === "draft") {
-            const creditResult = await ctx.runMutation(internal.stripe.reservePoints, {
-              stripeCustomerId: data.customer,
-              stripeInvoiceId: data.id,
-            });
-            if (creditResult && creditResult.pointsApplied > 0) {
-              const stripe = await getStripeClient();
-              const creditAmountPence = Math.round(creditResult.pointsApplied / 10);
-              try {
-                // An earlier attempt may have added the credit and then failed.
-                const items = await stripe.invoiceItems.list({ invoice: data.id, limit: 100 });
-                const added = items.data.find((item) => item.description?.startsWith("Oja Points redemption"));
-                const invoiceItem = added ?? await stripe.invoiceItems.create({
-                  customer: data.customer,
-                  invoice: data.id,
-                  amount: -creditAmountPence,
-                  currency: "gbp",
-                  description: `Oja Points redemption (${creditResult.pointsApplied} pts applied)`,
-                }, { idempotencyKey: `oja_points_${data.id}` }); // a retried event must not credit twice
-                await ctx.runMutation(internal.stripe.confirmPointsRedemption, {
-                  reservationId: creditResult.reservationId,
-                  stripeInvoiceItemId: invoiceItem.id,
-                });
-              } catch (stripeError: unknown) {
-                console.error(`[Webhook] Stripe invoice item creation failed for ${data.id}:`, stripeError);
-                await ctx.runMutation(internal.stripe.releasePoints, { reservationId: creditResult.reservationId });
-                throw stripeError;
-              }
-            }
-          }
+          await applyPointsToInvoice(ctx, {
+            id: data.id,
+            customer: data.customer,
+            billing_reason: data.billing_reason,
+            status: data.status,
+          });
           break;
         }
       }
@@ -149,9 +118,22 @@ export const handleCheckoutCompleted = internalMutation({
   args: { userId: v.string(), planId: v.string(), stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const userId = args.userId as Id<"users">;
-    const user = await ctx.db.get(userId);
-    if (!user) throw new Error(`User not found: ${args.userId}`);
+    const userId = ctx.db.normalizeId("users", args.userId);
+    const user = userId ? await ctx.db.get(userId) : null;
+    if (!userId || !user) {
+      // Retrying cannot create the account. Record it for an admin: the
+      // customer may be paying with nothing to show for it.
+      console.error(`[Webhook] checkout.session.completed for unknown user ${args.userId} (${args.stripeSubscriptionId})`);
+      await ctx.db.insert("discrepancies", {
+        type: "stripe_checkout_unknown_user",
+        severity: "high",
+        description: `Checkout completed for a user that does not exist. Check subscription ${args.stripeSubscriptionId} in Stripe.`,
+        metadata: { userId: args.userId, stripeCustomerId: args.stripeCustomerId, stripeSubscriptionId: args.stripeSubscriptionId },
+        status: "open",
+        createdAt: now,
+      });
+      return;
+    }
 
     const existing = await ctx.db.query("subscriptions").withIndex("by_user", q => q.eq("userId", userId)).order("desc").first();
     const plan = args.planId === "premium_annual" ? "premium_annual" : "premium_monthly";
@@ -238,12 +220,22 @@ export const handleCheckoutCompleted = internalMutation({
 });
 
 export const handleSubscriptionUpdated = internalMutation({
-  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()), eventCreated: v.optional(v.number()) },
+  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), userId: v.optional(v.string()), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const rows = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).collect();
     const sub = pickSubscriptionRow(rows, args.stripeSubscriptionId);
     const grantsAccess = args.status === "active" || args.status === "trial";
-    if (!sub || isStaleEvent(sub, { stripeSubscriptionId: args.stripeSubscriptionId, eventCreated: args.eventCreated, grantsAccess })) return;
+    if (!sub) {
+      // This can arrive before checkout.session.completed creates the row.
+      // Throw so Stripe retries, but only for an account that exists here;
+      // Stripe stops retrying on its own after a few days.
+      const userId = args.userId ? ctx.db.normalizeId("users", args.userId) : null;
+      if (grantsAccess && userId && (await ctx.db.get(userId))) {
+        throw new Error(`No subscription row yet for ${args.stripeSubscriptionId}; retry after checkout`);
+      }
+      return;
+    }
+    if (isStaleEvent(sub, { stripeSubscriptionId: args.stripeSubscriptionId, eventCreated: args.eventCreated, grantsAccess })) return;
 
     const previousPlan = sub.plan;
     const previousStatus = sub.status;

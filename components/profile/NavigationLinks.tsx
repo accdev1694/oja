@@ -11,6 +11,7 @@ import {
   spacing,
   borderRadius,
 } from "@/components/ui/glass";
+import { getTrialDaysLeft } from "@/convex/stripe/trialDays";
 
 export function NavigationLinks({
   router,
@@ -35,6 +36,7 @@ export function NavigationLinks({
     status?: string;
     isActive?: boolean;
     trialEndsAt?: number;
+    stripeSubscriptionId?: string;
   } | null | undefined;
   pointsBalance: {
     tier?: string;
@@ -51,6 +53,9 @@ export function NavigationLinks({
   handleSupportPress: () => void;
   animationDelay: number;
 }) {
+  // A Stripe-billed trial is a bought subscription, not the free trial
+  const isFreeTrial = subscription?.status === "trial" && !subscription.stripeSubscriptionId;
+  const trialDaysLeft = isFreeTrial ? getTrialDaysLeft(subscription?.trialEndsAt) : 0;
   return (
     <AnimatedSection animation="fadeInDown" duration={400} delay={animationDelay}>
       <View style={styles.section}>
@@ -175,7 +180,7 @@ export function NavigationLinks({
               </View>
               <View style={styles.navInfo}>
                 <Text style={styles.navTitle}>
-                  {subscription?.status === "trial"
+                  {isFreeTrial
                     ? "Premium Trial"
                     : subscription?.status === "expired"
                       ? "Free Plan"
@@ -184,8 +189,8 @@ export function NavigationLinks({
                         : "Free Plan"}
                 </Text>
                 <Text style={styles.navSubtitle}>
-                  {subscription?.status === "trial" && subscription?.trialEndsAt
-                    ? `${Math.max(0, Math.ceil((subscription.trialEndsAt - Date.now()) / (1000 * 60 * 60 * 24)))} days left · `
+                  {isFreeTrial && subscription?.trialEndsAt
+                    ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left · `
                     : subscription?.status === "expired"
                       ? "Trial ended · "
                       : ""}
@@ -210,7 +215,7 @@ export function NavigationLinks({
                   <MaterialCommunityIcons name="alert-circle" size={20} color={colors.semantic.danger} />
                 </View>
                 <View style={styles.navInfo}>
-                  <Text style={styles.navTitle}>Stock Alerts</Text>
+                  <Text style={styles.navTitle}>Pantry Alerts</Text>
                   <Text style={styles.navSubtitle}>
                     {outOfStockItems} out{lowStockItems > 0 ? ` · ${lowStockItems} low` : ""}
                   </Text>

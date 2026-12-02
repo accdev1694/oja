@@ -43,7 +43,6 @@ export async function executePantryStoreWriteTool(
         try {
           const priceResult = await ctx.runAction(api.ai.estimateItemPrice, {
             itemName: (args.name as string),
-            userId: pantryUser._id,
             postcodePrefix: pantryUser?.postcodePrefix,
           });
           if (priceResult) {

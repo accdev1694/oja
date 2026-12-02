@@ -5,7 +5,7 @@ import { GlassCard, colors } from "@/components/ui/glass";
 import { styles } from "./styles";
 
 const SHOPPING_TIPS = [
-  "The average UK household throws away £60 of food per month. Tracking your stock levels helps reduce waste.",
+  "Knowing what you already have at home helps reduce food waste.",
   "Shopping with a list reduces impulse purchases by up to 30%. You're already ahead of the curve.",
   "Buying seasonal produce can save 20-40% compared to out-of-season imports.",
   "Store-brand items are typically 30% cheaper than branded equivalents for identical quality.",

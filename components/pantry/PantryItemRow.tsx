@@ -12,7 +12,7 @@ import {
 import { GlassCard, colors, spacing, borderRadius } from "@/components/ui/glass";
 import { RemoveButton } from "@/components/ui/RemoveButton";
 import { AddToListButton } from "@/components/ui/AddToListButton";
-import { formatItemDisplay } from "@/convex/lib/itemNameParser";
+import { formatItemLabel } from "@/lib/text/displayFormat";
 
 export interface PantryItemRowProps {
   item: {
@@ -128,7 +128,7 @@ export const PantryItemRow = React.memo(function PantryItemRow({
         : "Out of stock";
 
   // Format display name with size at the beginning using centralized utility
-  const displayName = formatItemDisplay(item.name, item.defaultSize, item.defaultUnit);
+  const displayName = formatItemLabel(item.name, item.defaultSize, item.defaultUnit);
 
   return (
     <Animated.View

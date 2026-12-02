@@ -46,10 +46,10 @@ export const TIPS = {
 
   // ── Lists ─────────────────────────────────────────────────────────────────
   lists_budget_dial: { context: "lists", title: "Set a budget", body: "Tap 'Set Budget' to track spending as you shop. Oja will warn you before you go over.", showAfterSessions: 1, showIfCondition: "has_list_no_budget", priority: 1 },
-  lists_share_partner: { context: "lists", title: "Shop together", body: "Tap the {{icon:account-group}} icon to invite a partner. They can add items and see your progress in real-time.", showAfterSessions: 2, showIfCondition: "no_partners", priority: 2 },
+  lists_share_partner: { context: "lists", title: "Shop together", body: "Open a list and tap {{icon:share-variant-outline}} Share to invite a partner. They can add items and see your progress in real-time.", showAfterSessions: 2, showIfCondition: "no_partners", priority: 2 },
   lists_from_template: { context: "lists", title: "Repeat your regulars", body: "Build a new list from a past trip template — your weekly shop in two taps.", showAfterSessions: 0, showIfCondition: "always", priority: 3 },
   lists_set_budget: { context: "lists", title: "Every list, every budget", body: "Add a budget when you create a list and Oja will warn you before you overspend.", showAfterSessions: 0, showIfCondition: "always", priority: 4 },
-  lists_invite_partner: { context: "lists", title: "Shop as a team", body: "Tap {{icon:account-group}} to invite a partner — they can add items and see your progress live.", showAfterSessions: 0, showIfCondition: "always", priority: 5 },
+  lists_invite_partner: { context: "lists", title: "Shop as a team", body: "Open a list and tap {{icon:share-variant-outline}} Share to invite a partner — they can add items and see your progress live.", showAfterSessions: 0, showIfCondition: "always", priority: 5 },
   lists_history_filter: { context: "lists", title: "Find old trips fast", body: "Switch to {{icon:history}} History and filter by store, date, or name.", showAfterSessions: 0, showIfCondition: "always", priority: 6 },
   lists_week_stats: { context: "lists", title: "Your week at a glance", body: "The stats strip shows this week's spend, trips, and savings without opening a single list.", showAfterSessions: 0, showIfCondition: "always", priority: 7 },
   lists_health_preview: { context: "lists", title: "AI health check", body: "Tap {{icon:heart-pulse}} on any list to see its nutrition score and healthier swap ideas.", showAfterSessions: 0, showIfCondition: "always", priority: 8 },
@@ -83,7 +83,7 @@ export const TIPS = {
   profile_referral: { context: "profile", title: "Invite friends, earn points", body: "Share your referral code — you both get 500 bonus points when they join.", showAfterSessions: 0, showIfCondition: "always", priority: 3 },
   profile_milestones: { context: "profile", title: "Follow your path", body: "Each milestone badge unlocks as you add pantry items, scan receipts, and complete trips.", showAfterSessions: 0, showIfCondition: "always", priority: 4 },
   profile_insights_preview: { context: "profile", title: "Weekly insights at a glance", body: "Tap the This Week card to see your full spending trends and savings.", showAfterSessions: 0, showIfCondition: "always", priority: 5 },
-  profile_stock_reminders: { context: "profile", title: "Wed & Fri nudges", body: "Enable Stock Reminders in Settings to get a pre-shop pantry check twice a week.", showAfterSessions: 0, showIfCondition: "always", priority: 6 },
+  profile_stock_reminders: { context: "profile", title: "Wed & Fri nudges", body: "Enable Pantry Reminders in Settings to get a pre-shop pantry check twice a week.", showAfterSessions: 0, showIfCondition: "always", priority: 6 },
   profile_quiet_hours: { context: "profile", title: "Silent nights", body: "Turn on Quiet Hours so Oja stays silent from 22:00 to 08:00.", showAfterSessions: 0, showIfCondition: "always", priority: 7 },
   profile_dietary_prefs: { context: "profile", title: "Personalise health swaps", body: "Set dietary preferences in Account so AI health checks match your diet.", showAfterSessions: 0, showIfCondition: "always", priority: 8 },
 

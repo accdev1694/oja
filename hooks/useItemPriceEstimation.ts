@@ -1,18 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 
 interface UseItemPriceEstimationOptions {
   itemName: string;
-  listUserId?: Id<"users">;
   itemVariants: unknown[] | undefined;
   setNewItemPrice: (price: string) => void;
 }
 
 export function useItemPriceEstimation({
   itemName,
-  listUserId,
   itemVariants,
   setNewItemPrice,
 }: UseItemPriceEstimationOptions) {
@@ -41,8 +38,7 @@ export function useItemPriceEstimation({
   useEffect(() => {
     if (
       trimmedName.length < 2 ||
-      isEstimatingPrice ||
-      !listUserId
+      isEstimatingPrice
     ) return;
 
     if (priceEstimate === undefined || itemVariants === undefined) return;
@@ -52,11 +48,10 @@ export function useItemPriceEstimation({
     setIsEstimatingPrice(true);
     estimateItemPrice({
       itemName: trimmedName,
-      userId: listUserId!,
     })
       .catch(console.error)
       .finally(() => setIsEstimatingPrice(false));
-  }, [itemName, priceEstimate, itemVariants, listUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [itemName, priceEstimate, itemVariants]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markUserTypedPrice = () => {
     userHasTypedPrice.current = true;

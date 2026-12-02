@@ -183,6 +183,7 @@ export default function ReviewItemsScreen() {
           category: item.category,
           stockLevel: (stockMap[item.stockLevel] || item.stockLevel) as "stocked" | "low" | "out",
           estimatedPrice: item.estimatedPrice,
+          priceSource: item.priceSource,
           hasVariants: item.hasVariants,
           defaultSize: item.defaultSize,
           defaultUnit: item.defaultUnit,

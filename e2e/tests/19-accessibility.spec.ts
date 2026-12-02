@@ -40,7 +40,7 @@ test.describe("19. Accessibility Testing", () => {
 
     // Tab bar labels should be visible text — verifying they exist as readable labels
     // Use .last() to target tab bar (bottom of DOM), avoiding header text matches
-    const tabLabels = ["Lists", "Stock", "Scan", "Profile"];
+    const tabLabels = ["Lists", "Pantry", "Scan", "Profile"];
     for (const label of tabLabels) {
       const tabEl = page.getByText(label, { exact: true }).last();
       await expect(tabEl).toBeVisible();
@@ -175,7 +175,7 @@ test.describe("19. Accessibility Testing", () => {
     // Walk up from label text to find the LARGEST clickable ancestor in the tab bar
     const tabTargetSizes = await page.evaluate(() => {
       const results: { label: string; width: number; height: number }[] = [];
-      const labels = ["Lists", "Stock", "Scan", "Profile"];
+      const labels = ["Lists", "Pantry", "Scan", "Profile"];
 
       for (const label of labels) {
         const allEls = document.querySelectorAll("*");
@@ -533,7 +533,7 @@ test.describe("19. Accessibility Testing", () => {
     await page.goto("/profile");
     await waitForConvex(page, 3000);
     await page
-      .waitForFunction(() => document.body.innerText.includes("Hey,"), {
+      .waitForFunction(() => document.body.innerText.includes("My Profile"), {
         timeout: 15_000,
       })
       .catch(() => null);
@@ -541,7 +541,7 @@ test.describe("19. Accessibility Testing", () => {
     // Settings should have readable text labels
     const settingLabels = [
       "Enable Notifications",
-      "Stock Reminders",
+      "Pantry Reminders",
       "Insights",
       "Help & Support",
     ];

@@ -1,9 +1,5 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { View, Text, TextInput } from "react-native";
-import {
-  cancelAnimation, Easing, useAnimatedStyle, useSharedValue,
-  withRepeat, withSequence, withTiming,
-} from "react-native-reanimated";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -20,6 +16,9 @@ import { usePantryCategorization } from "@/hooks/usePantryCategorization";
 import type { PantryFilter } from "@/hooks/usePantryCategorization";
 import { usePantrySelection } from "@/hooks/usePantrySelection";
 import { mapVariantSizes } from "@/lib/variantMapper";
+import { useCapsulePulse } from "@/hooks/useCapsulePulse";
+import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
+import { useSuggestionPrefill } from "@/hooks/useSuggestionPrefill";
 
 import { styles } from "./add-items/styles";
 import { AddItemsHeader } from "./add-items/AddItemsHeader";
@@ -43,6 +42,7 @@ interface SelectedItem {
   size?: string;
   unit?: string;
   estimatedPrice?: number;
+  priceSource?: "manual";
   quantity: number;
   source: "search" | "pantry" | "manual";
   pantryItemId?: Id<"pantryItems">;
@@ -79,13 +79,10 @@ export function AddItemsModal({
   }, [visible, productScanner.clearAll]);
 
   const [itemName, setItemName] = useState("");
-  const [manualSize, setManualSize] = useState("");
   const [manualQty, setManualQty] = useState("1");
-  const [manualPrice, setManualPrice] = useState("");
   const [editingField, setEditingField] = useState<"size" | "qty" | "price" | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("search");
-  const [pantryFilter, setPantryFilter] = useState<PantryFilter>("low");
-  const [selectedSuggestion, setSelectedSuggestion] = useState<ItemSuggestion | null>(null);
+  const [filterChoice, setFilterChoice] = useState<PantryFilter | null>(null);
   const [selectedVariantName, setSelectedVariantName] = useState<string | undefined>(undefined);
   const [scannedCategory, setScannedCategory] = useState<string | undefined>(undefined);
   const [addedThisSession, setAddedThisSession] = useState<AddedFeedbackItem[]>([]);
@@ -94,28 +91,10 @@ export function AddItemsModal({
   const feedbackIdRef = useRef(0);
   const pendingAddsRef = useRef(new Set<string>());
 
-  const capsulePulse = useSharedValue(1);
-  useEffect(() => {
-    if (activeView === "pantry") {
-      capsulePulse.value = withRepeat(
-        withSequence(
-          withTiming(1.2, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-          withTiming(1, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-        ), -1, false,
-      );
-    } else {
-      cancelAnimation(capsulePulse);
-      capsulePulse.value = 1;
-    }
-    return () => cancelAnimation(capsulePulse);
-  }, [activeView, capsulePulse]);
-
-  const capsulePulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: capsulePulse.value }],
-  }));
+  const capsulePulseStyle = useCapsulePulse(activeView === "pantry");
 
   const handlePantryFilterSwitch = useCallback((index: number) => {
-    setPantryFilter(index === 0 ? "low" : "all");
+    setFilterChoice(index === 0 ? "low" : "all");
   }, []);
 
   const { alert } = useGlassAlert();
@@ -125,9 +104,14 @@ export function AddItemsModal({
   const priceInputRef = useRef<TextInput>(null);
 
   const {
-    suggestions, isLoading: isSuggestionsLoading,
+    suggestions, isLoading: isSuggestionsLoading, resultTerm,
     search: searchItems, clear: clearSuggestions,
   } = useItemSuggestions({ storeName: listStoreName });
+  const {
+    selectedSuggestion, manualSize, manualPrice, priceTyped, isStale,
+    setManualSize, setManualPrice, selectSuggestion, clearSuggested, resetPrefill,
+  } = useSuggestionPrefill({ itemName, suggestions, resultTerm, enabled: activeView === "search" });
+  const refinePrice = useRefineListItemPrice();
 
   const enrichVariant = useMutation(api.itemVariants.enrichFromScan);
   const priceEstimate = useQuery(
@@ -159,23 +143,11 @@ export function AddItemsModal({
     lowAddableCount, allAddableCount, isItemOnList, getPantryListData,
   } = usePantryCategorization(existingItems);
 
+  // Starter pantries are fully stocked, so "low" would open on an empty tab
+  const pantryFilter: PantryFilter = filterChoice ?? (pantryNeedCount > 0 ? "low" : "all");
   const pantryListData = useMemo(
     () => getPantryListData(pantryFilter), [getPantryListData, pantryFilter]
   );
-
-  useEffect(() => {
-    if (activeView !== "search") return;
-    if (suggestions.length > 0 && itemName.trim().length >= 2) {
-      const top = suggestions[0];
-      if (!selectedSuggestion || selectedSuggestion.name !== top.name) {
-        setSelectedSuggestion(top);
-        if (top.estimatedPrice != null) setManualPrice(top.estimatedPrice.toFixed(2));
-        if (top.size) setManualSize(top.size);
-      }
-    } else if (itemName.trim().length < 2) {
-      if (selectedSuggestion) setSelectedSuggestion(null);
-    }
-  }, [suggestions, itemName, activeView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const altSuggestions = useMemo(() => {
     if (!selectedSuggestion || suggestions.length <= 1) return [];
@@ -183,17 +155,17 @@ export function AddItemsModal({
   }, [suggestions, selectedSuggestion]);
 
   const resetInputFields = useCallback(() => {
-    setItemName(""); setManualSize(""); setManualQty("1"); setManualPrice("");
-    setEditingField(null); setSelectedSuggestion(null);
+    setItemName(""); setManualQty("1"); resetPrefill();
+    setEditingField(null);
     setSelectedVariantName(undefined); setScannedCategory(undefined);
     setActiveView("search"); clearSuggestions();
     setTimeout(() => itemInputRef.current?.focus(), 150);
-  }, [clearSuggestions]);
+  }, [clearSuggestions, resetPrefill]);
 
   const showAddedFeedback = useCallback(
-    (name: string, size?: string, _unit?: string, price?: number) => {
+    (name: string, size?: string, _unit?: string, price?: number, alsoInPantry?: boolean) => {
       const id = ++feedbackIdRef.current;
-      setAddedThisSession((prev) => [{ id, name, size, price }, ...prev]);
+      setAddedThisSession((prev) => [{ id, name, size, price, alsoInPantry }, ...prev]);
       setSessionAddCount((prev) => prev + 1);
       setTimeout(() => { setAddedThisSession((prev) => prev.filter((f) => f.id !== id)); }, 2500);
     }, []
@@ -206,9 +178,9 @@ export function AddItemsModal({
       pendingAddsRef.current.add(dedupKey);
       setIsAdding(true);
       try {
-        const result = !item.category && !item.pantryItemId
-          ? await addAndSeedPantry({ listId, name: item.name, category: "Uncategorized", size: item.size, unit: item.unit, estimatedPrice: item.estimatedPrice, quantity: item.quantity, force })
-          : await createItem({ listId, name: item.name, quantity: item.quantity, category: item.category, size: item.size, unit: item.unit, estimatedPrice: item.estimatedPrice, ...(item.pantryItemId ? { pantryItemId: item.pantryItemId } : {}), force });
+        const seedsPantry = !item.category && !item.pantryItemId; const result = seedsPantry
+          ? await addAndSeedPantry({ listId, name: item.name, category: "Uncategorized", size: item.size, unit: item.unit, estimatedPrice: item.estimatedPrice, priceSource: item.priceSource, quantity: item.quantity, force })
+          : await createItem({ listId, name: item.name, quantity: item.quantity, category: item.category, size: item.size, unit: item.unit, estimatedPrice: item.estimatedPrice, priceSource: item.priceSource, ...(item.pantryItemId ? { pantryItemId: item.pantryItemId } : {}), force });
         if (result && typeof result === "object" && "status" in result && result.status === "duplicate") {
           const r = result as Record<string, unknown>;
           const existingItemId = r.existingItemId as Id<"listItems"> | undefined;
@@ -234,12 +206,13 @@ export function AddItemsModal({
           );
           return;
         }
+        refinePrice(result);
         haptic("success");
-        showAddedFeedback(item.name, item.size, item.unit, item.estimatedPrice);
+        showAddedFeedback(item.name, item.size, item.unit, item.estimatedPrice, seedsPantry);
       } catch (error) { console.error("Failed to add item:", error); haptic("error"); }
       finally { pendingAddsRef.current.delete(dedupKey); setIsAdding(false); }
     },
-    [listId, createItem, addAndSeedPantry, updateItem, alert, showAddedFeedback]
+    [listId, createItem, addAndSeedPantry, updateItem, alert, showAddedFeedback, refinePrice]
   );
 
   const {
@@ -256,15 +229,13 @@ export function AddItemsModal({
     setItemName(text); setSelectedVariantName(undefined);
     if (scannedCategory) setScannedCategory(undefined);
     if (activeView !== "search") setActiveView("search");
-    searchItems(text); triggerPrefetch(text);
-  }, [activeView, scannedCategory, searchItems, triggerPrefetch]);
+    clearSuggested(); searchItems(text); triggerPrefetch(text);
+  }, [activeView, scannedCategory, searchItems, triggerPrefetch, clearSuggested]);
 
   const handleSelectSuggestion = useCallback((suggestion: ItemSuggestion) => {
-    haptic("light"); setSelectedSuggestion(suggestion); setSelectedVariantName(undefined);
+    haptic("light"); selectSuggestion(suggestion); setSelectedVariantName(undefined);
     setItemName(suggestion.name);
-    if (suggestion.estimatedPrice != null) setManualPrice(suggestion.estimatedPrice.toFixed(2)); else setManualPrice("");
-    if (suggestion.size) setManualSize(suggestion.size); else setManualSize("");
-  }, []);
+  }, [selectSuggestion]);
 
   const handleVariantSelect = useCallback((variantName: string) => {
     haptic("medium");
@@ -277,9 +248,10 @@ export function AddItemsModal({
       size: variant?.size || manualSize || undefined, unit: variant?.unit || undefined,
       estimatedPrice: variant?.price ?? (manualPrice ? parseFloat(manualPrice) : undefined),
       category: selectedSuggestion?.category || scannedCategory, source: "manual",
+      priceSource: variant?.price == null && priceTyped ? "manual" : undefined,
       pantryItemId: selectedSuggestion?.pantryItemId ? (selectedSuggestion.pantryItemId as Id<"pantryItems">) : undefined,
     });
-  }, [variantOptions, selectedSuggestion, itemName, manualQty, manualSize, manualPrice, scannedCategory, addItemToList, resetInputFields]);
+  }, [variantOptions, selectedSuggestion, itemName, manualQty, manualSize, manualPrice, priceTyped, scannedCategory, addItemToList, resetInputFields]);
 
   const handleAddManualItem = useCallback(async () => {
     const trimmed = itemName.trim();
@@ -291,10 +263,11 @@ export function AddItemsModal({
     await addItemToList({
       name: trimmed, quantity: qty, size: manualSize || undefined, unit: selectedVariant?.unit || undefined,
       estimatedPrice: price, category: selectedSuggestion?.category || scannedCategory, source: "manual",
+      priceSource: priceTyped ? "manual" : undefined,
       pantryItemId: selectedSuggestion?.pantryItemId ? (selectedSuggestion.pantryItemId as Id<"pantryItems">) : undefined,
     });
     resetInputFields();
-  }, [itemName, manualSize, manualQty, manualPrice, priceEstimate, selectedSuggestion, selectedVariantName, scannedCategory, variantOptions, addItemToList, resetInputFields]);
+  }, [itemName, manualSize, manualQty, manualPrice, priceTyped, priceEstimate, selectedSuggestion, selectedVariantName, scannedCategory, variantOptions, addItemToList, resetInputFields]);
 
   const handleCameraScan = useCallback(async () => {
     haptic("medium");
@@ -327,13 +300,13 @@ export function AddItemsModal({
   }, []);
 
   const handleClose = useCallback(() => {
-    setItemName(""); setManualSize(""); setManualQty("1"); setManualPrice("");
+    setItemName(""); setManualQty("1"); resetPrefill();
     setEditingField(null); setAddedThisSession([]); setSessionAddCount(0);
-    setSelectedSuggestion(null); setSelectedVariantName(undefined); setScannedCategory(undefined);
-    setActiveView("search"); setPantryFilter("low"); clearSelection();
+    setSelectedVariantName(undefined); setScannedCategory(undefined);
+    setActiveView("search"); setFilterChoice(null); clearSelection();
     clearSuggestions(); productScanner.clearAll(); pendingAddsRef.current.clear();
     onClose();
-  }, [onClose, clearSuggestions, productScanner, clearSelection]);
+  }, [onClose, clearSuggestions, productScanner, clearSelection, resetPrefill]);
 
   return (
     <GlassModal
@@ -366,7 +339,7 @@ export function AddItemsModal({
           />
         ) : (
           <SearchView
-            itemName={itemName} isSuggestionsLoading={isSuggestionsLoading}
+            itemName={itemName} isSuggestionsLoading={isSuggestionsLoading || isStale}
             selectedSuggestion={selectedSuggestion} onSelectSuggestion={handleSelectSuggestion}
             isVariantsLoading={isVariantsLoading} variantOptions={variantOptions}
             selectedVariantName={selectedVariantName} onVariantSelect={handleVariantSelect}

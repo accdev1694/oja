@@ -92,7 +92,7 @@ export default function ProfileScreen() {
   const handleShareReferral = async () => {
     if (!referralInfo?.code) return;
     try {
-      const message = `Join me on Oja and get 500 bonus points! Use my code ${referralInfo.code} to save on your groceries. https://oja.app/download`;
+      const message = `Join me on Oja and get 500 bonus points! Use my code ${referralInfo.code} to save on your groceries. https://oja.abojeonline.com`;
       await Linking.openURL(`sms:?&body=${encodeURIComponent(message)}`);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) { console.error("Sharing failed:", e); }
@@ -241,7 +241,7 @@ export default function ProfileScreen() {
   return (
     <GlassScreen>
       <View ref={headerRef}>
-        <SimpleHeader title={userDisplayName ? `Hey, ${userDisplayName}` : "Profile"} accentColor={colors.semantic.profile} subtitle={userDisplayName ? `${userDisplayName}'s insights & settings` : "Your insights & settings"} />
+        <SimpleHeader title="My Profile" accentColor={colors.semantic.profile} subtitle={userDisplayName ? `${userDisplayName}'s insights & settings` : "Your insights & settings"} />
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

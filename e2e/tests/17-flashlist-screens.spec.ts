@@ -130,7 +130,7 @@ test.describe("17. FlashList Screen Migrations", () => {
 
     if (authed) {
       const hasHeader = await page
-        .getByText("Add from Stock", { exact: false })
+        .getByText("Add from Pantry", { exact: false })
         .isVisible()
         .catch(() => false);
       const hasLoading = await page

@@ -58,7 +58,7 @@ export const ExpandableSearchHeader = React.memo(function ExpandableSearchHeader
   subtitle,
   searchQuery,
   onSearchChange,
-  placeholder = "Search stock...",
+  placeholder = "Search pantry...",
 }: ExpandableSearchHeaderProps) {
   const { width: windowWidth } = useWindowDimensions();
   const wrapperWidth = Math.max(

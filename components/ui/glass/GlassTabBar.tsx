@@ -52,7 +52,7 @@ export const TAB_BAR_HEIGHT = 80;
 export const TAB_CONFIG: Record<string, TabConfig> = {
   stock: {
     name: "stock",
-    title: "Stock",
+    title: "Pantry",
     icon: "home-outline",
     iconFocused: "home",
     color: colors.semantic.pantry,

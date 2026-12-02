@@ -15,7 +15,7 @@ import type { FlashMessage } from "@/components/ui/FlashInsightBanner";
 import { Doc } from "@/convex/_generated/dataModel";
 import { haptic } from "@/lib/haptics/safeHaptics";
 
-import { stockStyles as styles, getGreeting } from "@/components/stock/stockStyles";
+import { stockStyles as styles } from "@/components/stock/stockStyles";
 import { StockLoadingSkeleton, StockEmptyPantry } from "@/components/stock/StockEmptyStates";
 import { StockSectionList } from "@/components/stock/StockSectionList";
 import { StockHeaderButtons } from "@/components/stock/StockHeaderButtons";
@@ -31,7 +31,6 @@ export default function PantryScreen() {
     itemRef,
 
     // User info
-    firstName,
     insets,
 
     // Hints
@@ -155,7 +154,7 @@ export default function PantryScreen() {
     <GlassScreen edges={["top"]}>
       <GestureHandlerRootView style={styles.container}>
         <SimpleHeader
-          title={getGreeting(firstName)}
+          title="Pantry"
           accentColor={colors.semantic.pantry}
           subtitleElement={
             <ExpandableSearchHeader
@@ -166,7 +165,7 @@ export default function PantryScreen() {
               }
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              placeholder="Search stock..."
+              placeholder="Search pantry..."
             />
           }
           rightElement={
@@ -244,7 +243,7 @@ export default function PantryScreen() {
           onPickList={(listId) => {
             const list = activeLists?.find((foundList: Doc<"shoppingLists">) => foundList._id === listId);
             if (addToListItem && list) {
-              handlePickList(listId, list.name, addToListItem.name, addToListItem.lastPrice);
+              handlePickList(listId, list.name, addToListItem.name, addToListItem.lastPrice, addToListItem.pantryItemId);
             }
           }}
           onCloseListPicker={handleCloseListPicker}

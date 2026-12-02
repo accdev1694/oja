@@ -56,6 +56,15 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
+  headerAction: {
+    alignItems: "center",
+    minWidth: 36,
+  },
+  headerActionLabel: {
+    ...typography.labelSmall,
+    fontSize: 9,
+    color: colors.text.tertiary,
+  },
   backButton: {
     width: 40,
     height: 40,

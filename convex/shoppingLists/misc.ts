@@ -199,6 +199,8 @@ export const switchStore = mutation({
       priceCache.set(normalizedName, prices);
     }
 
+    let updated = 0;
+    let withoutPriceData = 0;
     for (const item of items) {
       if (item.priceOverride === true) continue;
       const normalizedItemName = item.name.toLowerCase().trim();
@@ -210,7 +212,11 @@ export const switchStore = mutation({
           p.size === (item.size ?? "")
         );
         const priceForSize = storePrice ? (storePrice.averagePrice ?? storePrice.unitPrice) : null;
-        if (priceForSize !== null) await ctx.db.patch(item._id, { estimatedPrice: priceForSize, updatedAt: Date.now() });
+        if (priceForSize === null) withoutPriceData++;
+        else {
+          if (priceForSize !== item.estimatedPrice) updated++;
+          await ctx.db.patch(item._id, { estimatedPrice: priceForSize, priceSource: "crowdsourced", updatedAt: Date.now() });
+        }
         continue;
       }
 
@@ -223,7 +229,10 @@ export const switchStore = mutation({
         (p) => p.normalizedStoreId === args.newStore || p.storeName?.toLowerCase() === args.newStore
       );
 
-      if (storePrices.length === 0) continue;
+      if (storePrices.length === 0) {
+        withoutPriceData++;
+        continue;
+      }
 
       const availableSizes = storePrices.map((p) => ({
         size: p.size ?? "",
@@ -257,7 +266,11 @@ export const switchStore = mutation({
       }
 
       const updates: Record<string, unknown> = { updatedAt: Date.now() };
-      if (matchedPrice !== null) updates.estimatedPrice = matchedPrice;
+      if (matchedPrice !== null) {
+        if (matchedPrice !== item.estimatedPrice) updated++;
+        updates.estimatedPrice = matchedPrice;
+        updates.priceSource = "crowdsourced";
+      }
       if (sizeChanged && matchedSize !== null) {
         if (!item.originalSize) updates.originalSize = item.size;
         updates.size = matchedSize;
@@ -275,7 +288,7 @@ export const switchStore = mutation({
       updatedAt: Date.now(),
     });
 
-    return { success: true };
+    return { success: true, updated, total: items.length, withoutPriceData };
   },
 });
 

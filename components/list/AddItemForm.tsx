@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, useRef } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -17,6 +17,7 @@ import { useAddItemSuggestions } from "@/hooks/useAddItemSuggestions";
 import { useVariantSelection } from "@/hooks/useVariantSelection";
 import { useItemPriceEstimation } from "@/hooks/useItemPriceEstimation";
 import { InlineSuggestions } from "./InlineSuggestions";
+import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
 import { styles } from "./addItemForm.styles";
 
 export interface AddItemFormProps {
@@ -47,10 +48,10 @@ export const AddItemForm = memo(function AddItemForm({
   const { alert } = useGlassAlert();
   const addItem = useMutation(api.listItems.create);
   const updateItem = useMutation(api.listItems.update);
+  const refinePrice = useRefineListItemPrice();
+  const typedPriceRef = useRef<string | null>(null);
 
-  const { triggerPrefetch } = useVariantPrefetch({
-    store: listStoreName ?? "tesco",
-  });
+  const { triggerPrefetch } = useVariantPrefetch({ store: listStoreName ?? "tesco" });
 
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [newItemName, setNewItemName] = useState("");
@@ -94,7 +95,6 @@ export const AddItemForm = memo(function AddItemForm({
     resetUserTypedPrice,
   } = useItemPriceEstimation({
     itemName: newItemName,
-    listUserId,
     itemVariants,
     setNewItemPrice,
   });
@@ -107,12 +107,7 @@ export const AddItemForm = memo(function AddItemForm({
     handleDismissSuggestion,
     handleRefreshSuggestions,
     handleToggleSuggestions,
-  } = useAddItemSuggestions({
-    listId,
-    listUserId,
-    existingItems,
-    alert,
-  });
+  } = useAddItemSuggestions({ listId, existingItems, alert });
 
   function findSimilarItem(name: string): ListItem | undefined {
     if (!existingItems) return undefined;
@@ -127,6 +122,7 @@ export const AddItemForm = memo(function AddItemForm({
     setShowSuggestionsDropdown(false);
     clearItemSuggestions();
     resetUserTypedPrice();
+    typedPriceRef.current = null;
   }
 
   async function addItemToList(
@@ -137,16 +133,19 @@ export const AddItemForm = memo(function AddItemForm({
     unit?: string | null
   ) {
     try {
-      await addItem({
+      const typed = price !== undefined && typedPriceRef.current === newItemPrice;
+      const result = await addItem({
         listId,
         name,
         quantity,
         estimatedPrice: price,
+        ...(typed ? { priceSource: "manual" as const } : {}),
         ...(size ? { size } : {}),
         ...(unit ? { unit } : {}),
         force: true,
       });
 
+      refinePrice(result);
       haptic("success");
       resetForm();
     } catch (error) {
@@ -321,6 +320,7 @@ export const AddItemForm = memo(function AddItemForm({
                 value={newItemPrice}
                 onChangeText={(text: string) => {
                   setNewItemPrice(text);
+                  typedPriceRef.current = text;
                   markUserTypedPrice();
                 }}
                 keyboardType="decimal-pad"

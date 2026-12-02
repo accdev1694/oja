@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { getTrialDaysLeft } from "../stripe/trialDays";
 
 export type BadgeVariant =
   | "free"
@@ -89,8 +90,8 @@ export function getSubscriptionDisplay(
 
   if (sub.status === "trial") {
     // daysRemaining is always ≥1 here: stale trials (trialEndsAt ≤ now) are
-    // already caught above, and Math.ceil rounds any positive remainder up to 1.
-    const daysRemaining = sub.trialEndsAt ? daysBetween(sub.trialEndsAt, nowMs) : 0;
+    // already caught above, and getTrialDaysLeft rounds any positive remainder up to 1.
+    const daysRemaining = getTrialDaysLeft(sub.trialEndsAt, nowMs);
     const expiringSoon = daysRemaining <= TRIAL_EXPIRING_THRESHOLD_DAYS;
     return {
       variant: expiringSoon ? "trial_expiring" : "trial",

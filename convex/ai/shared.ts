@@ -118,12 +118,13 @@ export async function withAIFallbackInstrumented<T>(
 /**
  * Run a prompt through Gemini and return result + metrics.
  */
-export async function geminiGenerateInstrumented(prompt: string, options?: { temperature?: number; maxTokens?: number }): Promise<InstrumentedResult<string>> {
+export async function geminiGenerateInstrumented(prompt: string, options?: { temperature?: number; maxTokens?: number; json?: boolean }): Promise<InstrumentedResult<string>> {
   const model = genAI.getGenerativeModel({
     model: "gemini-2.5-flash-lite",
     generationConfig: {
       temperature: options?.temperature ?? 0.7,
       maxOutputTokens: options?.maxTokens ?? 4000,
+      ...(options?.json ? { responseMimeType: "application/json" } : {}),
     },
   });
   const result = await model.generateContent(prompt);
@@ -174,7 +175,7 @@ export async function openaiVisionGenerateInstrumented(prompt: string, base64Ima
 /**
  * Unified generation helper with fallback and instrumentation.
  */
-export async function smartGenerateInstrumented(prompt: string, operationName: string, options?: { temperature?: number; maxTokens?: number }): Promise<InstrumentedResult<string>> {
+export async function smartGenerateInstrumented(prompt: string, operationName: string, options?: { temperature?: number; maxTokens?: number; json?: boolean }): Promise<InstrumentedResult<string>> {
   return await withAIFallbackInstrumented(
     operationName,
     async () => geminiGenerateInstrumented(prompt, options),
