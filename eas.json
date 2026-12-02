@@ -11,15 +11,15 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_CONVEX_URL": "https://skilled-swan-314.convex.cloud",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_Y2xlYW4tZ3VwcHktNTUuY2xlcmsuYWNjb3VudHMuZGV2JA"
+        "EXPO_PUBLIC_CONVEX_URL": "https://brainy-vulture-573.convex.cloud",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dG9sZXJhbnQtcHl0aG9uLTI4LmNsZXJrLmFjY291bnRzLmRldiQ"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_CONVEX_URL": "https://skilled-swan-314.convex.cloud",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_..."
+        "EXPO_PUBLIC_CONVEX_URL": "https://brainy-vulture-573.convex.cloud",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dG9sZXJhbnQtcHl0aG9uLTI4LmNsZXJrLmFjY291bnRzLmRldiQ"
       }
     }
   },
