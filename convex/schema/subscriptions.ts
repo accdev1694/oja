@@ -13,6 +13,7 @@ export const subscriptionTables = {
     cancelAtPeriodEnd: v.optional(v.boolean()), // Paid access continues until currentPeriodEnd
     currentPeriodStart: v.optional(v.number()),
     currentPeriodEnd: v.optional(v.number()),
+    lastStripeEventAt: v.optional(v.number()), // Unix seconds; drops out-of-order webhooks
     trialEndsAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),

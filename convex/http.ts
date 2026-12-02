@@ -55,6 +55,7 @@ const stripeHandler = httpAction(async (ctx, request) => {
       await ctx.runAction(internal.stripe.processWebhookEvent, {
         eventId: event.id,
         eventType: event.type,
+        eventCreated: event.created,
         data: JSON.stringify(event.data.object),
       });
     } catch (err: unknown) {
