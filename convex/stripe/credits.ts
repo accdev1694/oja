@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { pickSubscriptionRow } from "./subscriptionEvent";
 
 async function getStripeClient() {
   const Stripe = (await import("stripe")).default;
@@ -15,12 +16,13 @@ export const reservePoints = internalMutation({
     stripeInvoiceId: v.string(),
   },
   handler: async (ctx, args) => {
-    const sub = await ctx.db
+    const rows = await ctx.db
       .query("subscriptions")
       .withIndex("by_stripe_customer", q =>
         q.eq("stripeCustomerId", args.stripeCustomerId)
       )
-      .first();
+      .collect();
+    const sub = pickSubscriptionRow(rows);
 
     if (!sub) return null;
 
@@ -29,15 +31,20 @@ export const reservePoints = internalMutation({
       .withIndex("by_user", q => q.eq("userId", sub.userId))
       .first();
 
-    if (!balance || balance.availablePoints < 500) return null;
-
-    const existingReservation = await ctx.db
+    // A retried event reuses the first attempt's amount, so the Stripe request
+    // is identical and the points taken match the credit given.
+    const earlier = await ctx.db
       .query("pointsReservations")
       .withIndex("by_invoice", q => q.eq("stripeInvoiceId", args.stripeInvoiceId))
-      .filter(q => q.neq(q.field("status"), "released"))
-      .first();
-      
-    if (existingReservation) return null;
+      .collect();
+    if (earlier.some(r => r.status === "confirmed")) return null;
+    if (earlier.length > 0) {
+      const reservation = earlier[0];
+      await ctx.db.patch(reservation._id, { status: "pending", expiresAt: Date.now() + 15 * 60 * 1000 });
+      return { pointsApplied: reservation.amount, reservationId: reservation._id, tier: balance?.tier ?? "bronze" };
+    }
+
+    if (!balance || balance.availablePoints < 500) return null;
 
     const pointsToApply = Math.floor(balance.availablePoints / 500) * 500;
     const isAnnual = sub.plan === "premium_annual";
@@ -157,7 +164,7 @@ export const reconcilePointRedemptions = internalAction({
     for (const sub of activeSubs) {
       if (!sub.stripeCustomerId) continue;
       const invoices = await stripe.invoices.list({ customer: sub.stripeCustomerId, limit: 100 });
-      
+
       for (const invoice of invoices.data) {
         if (invoice.status !== "paid") continue;
         const transaction = await ctx.runQuery(internal.stripe.getRedemptionByInvoiceId, {

@@ -71,17 +71,17 @@ export function pickSubscriptionRow<T extends { stripeSubscriptionId?: string; c
 
 /**
  * True when an event must not change the row: it is older than one already
- * applied to the same subscription, or it ends or downgrades a subscription the
- * row has since replaced.
+ * applied to it (whichever subscription that was), or it ends or downgrades a
+ * subscription the row has since replaced.
  */
 export function isStaleEvent(
   row: { stripeSubscriptionId?: string; lastStripeEventAt?: number },
   event: { stripeSubscriptionId?: string; eventCreated?: number; grantsAccess: boolean }
 ): boolean {
   const { stripeSubscriptionId: id, eventCreated, grantsAccess } = event;
-  if (id && row.stripeSubscriptionId && id !== row.stripeSubscriptionId) return !grantsAccess;
+  if (id && row.stripeSubscriptionId && id !== row.stripeSubscriptionId && !grantsAccess) return true;
   if (eventCreated === undefined || row.lastStripeEventAt === undefined) return false;
-  return id === row.stripeSubscriptionId && eventCreated < row.lastStripeEventAt;
+  return eventCreated < row.lastStripeEventAt;
 }
 
 /**

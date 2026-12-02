@@ -75,8 +75,9 @@ describe("isStaleEvent", () => {
     expect(isStaleEvent(row, { stripeSubscriptionId: "sub_old", eventCreated: 500, grantsAccess: false })).toBe(true);
   });
 
-  it("accepts a new subscription that grants access", () => {
-    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_next", eventCreated: 50, grantsAccess: true })).toBe(false);
+  it("accepts a newer subscription, but not a late event from an old one", () => {
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_next", eventCreated: 150, grantsAccess: true })).toBe(false);
+    expect(isStaleEvent(row, { stripeSubscriptionId: "sub_old", eventCreated: 50, grantsAccess: true })).toBe(true);
   });
 });
 

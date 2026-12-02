@@ -2,6 +2,9 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 
+// Longer than a Convex action can run, so a row this old was abandoned.
+const STUCK_AFTER_MS = 15 * 60 * 1000;
+
 export const checkWebhookProcessed = internalQuery({
   args: { eventId: v.string() },
   handler: async (ctx, args) => {
@@ -18,8 +21,9 @@ export const markWebhookProcessing = internalMutation({
       .withIndex("by_event_id", (q) => q.eq("eventId", args.eventId))
       .first();
 
-    // A failed event must run again when Stripe retries it.
-    if (existing?.status === "failed") {
+    // A failed or abandoned event must run again when Stripe retries it.
+    const stuck = existing?.status === "processing" && Date.now() - existing.processedAt > STUCK_AFTER_MS;
+    if (existing && (existing.status === "failed" || stuck)) {
       await ctx.db.patch(existing._id, { status: "processing", processedAt: Date.now() });
       return { alreadyExists: false, status: "processing" };
     }

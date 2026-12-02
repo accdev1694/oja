@@ -31,7 +31,9 @@ export const processWebhookEvent = internalAction({
     // C1 fix: Use atomic check-and-mark mutation to prevent race condition
     const markResult = await ctx.runMutation(internal.stripe.markWebhookProcessing, { eventId, eventType });
     if (markResult.alreadyExists) {
-      // Already being processed or completed - skip to prevent duplicates
+      // Still running elsewhere: fail this delivery so Stripe tries again later,
+      // in case that run dies before it finishes.
+      if (markResult.status === "processing") throw new Error(`Event ${eventId} is still processing`);
       return { success: true };
     }
 
@@ -46,6 +48,7 @@ export const processWebhookEvent = internalAction({
               planId: session.metadata.planId,
               stripeCustomerId: session.customer,
               stripeSubscriptionId: session.subscription,
+              eventCreated: args.eventCreated,
             });
           } else {
             console.warn(`[Webhook] checkout.session.completed missing required fields:`, {
@@ -108,7 +111,10 @@ export const processWebhookEvent = internalAction({
               const stripe = await getStripeClient();
               const creditAmountPence = Math.round(creditResult.pointsApplied / 10);
               try {
-                const invoiceItem = await stripe.invoiceItems.create({
+                // An earlier attempt may have added the credit and then failed.
+                const items = await stripe.invoiceItems.list({ invoice: data.id, limit: 100 });
+                const added = items.data.find((item) => item.description?.startsWith("Oja Points redemption"));
+                const invoiceItem = added ?? await stripe.invoiceItems.create({
                   customer: data.customer,
                   invoice: data.id,
                   amount: -creditAmountPence,
@@ -140,7 +146,7 @@ export const processWebhookEvent = internalAction({
 });
 
 export const handleCheckoutCompleted = internalMutation({
-  args: { userId: v.string(), planId: v.string(), stripeCustomerId: v.string(), stripeSubscriptionId: v.string() },
+  args: { userId: v.string(), planId: v.string(), stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const now = Date.now();
     const userId = args.userId as Id<"users">;
@@ -150,15 +156,23 @@ export const handleCheckoutCompleted = internalMutation({
     const existing = await ctx.db.query("subscriptions").withIndex("by_user", q => q.eq("userId", userId)).order("desc").first();
     const plan = args.planId === "premium_annual" ? "premium_annual" : "premium_monthly";
 
-    if (existing) {
+    // A late retry must not undo something newer (a cancellation or plan switch).
+    const stale = !!existing?.lastStripeEventAt && args.eventCreated !== undefined && args.eventCreated < existing.lastStripeEventAt;
+    const sameSubscription = existing?.stripeSubscriptionId === args.stripeSubscriptionId;
+    if (stale && !(sameSubscription && existing?.status === "active")) return;
+    const periodEnd = now + (plan === "premium_annual" ? 365 : 30) * 24 * 60 * 60 * 1000;
+
+    if (existing && !stale) {
       await ctx.db.patch(existing._id, {
+        // A different subscription starts clean; Stripe's update refines the dates.
+        ...(sameSubscription ? {} : { cancelAtPeriodEnd: false, currentPeriodStart: now, currentPeriodEnd: periodEnd }),
         plan: plan as "free" | "premium_monthly" | "premium_annual",
         status: "active",
         stripeCustomerId: args.stripeCustomerId,
         stripeSubscriptionId: args.stripeSubscriptionId,
         updatedAt: now,
       });
-    } else {
+    } else if (!existing) {
       await ctx.db.insert("subscriptions", {
         userId,
         plan: plan as "free" | "premium_monthly" | "premium_annual",
@@ -166,7 +180,7 @@ export const handleCheckoutCompleted = internalMutation({
         stripeCustomerId: args.stripeCustomerId,
         stripeSubscriptionId: args.stripeSubscriptionId,
         currentPeriodStart: now,
-        currentPeriodEnd: now + (plan === "premium_annual" ? 365 : 30) * 24 * 60 * 60 * 1000,
+        currentPeriodEnd: periodEnd,
         createdAt: now,
         updatedAt: now,
       });
