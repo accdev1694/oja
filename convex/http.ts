@@ -30,7 +30,8 @@ const stripeHandler = httpAction(async (ctx, request) => {
 
   let event;
   try {
-    event = stripe.webhooks.constructEvent(
+    // Async: Convex only has Web Crypto, which cannot sign synchronously.
+    event = await stripe.webhooks.constructEventAsync(
       body,
       sig,
       process.env.STRIPE_WEBHOOK_SECRET!
