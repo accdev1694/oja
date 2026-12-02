@@ -3,16 +3,14 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
+import { getSubscriptionPeriod, isCancelScheduled, SubscriptionEventData } from "./subscriptionEvent";
 
 /** Minimal shape of a Stripe webhook event data object. */
-interface StripeEventData {
+interface StripeEventData extends SubscriptionEventData {
   id?: string;
   customer?: string;
   subscription?: string;
   status?: string;
-  cancel_at_period_end?: boolean;
-  current_period_start?: number;
-  current_period_end?: number;
   billing_reason?: string;
   metadata?: Record<string, string>;
 }
@@ -79,8 +77,9 @@ export const processWebhookEvent = internalAction({
         }
         case "customer.subscription.updated": {
           const sub = data;
+          const period = getSubscriptionPeriod(sub);
           // H3 fix: Add null checks for optional Stripe data
-          if (!sub.customer || !sub.id || !sub.status || sub.current_period_start === undefined || sub.current_period_end === undefined) {
+          if (!sub.customer || !sub.id || !sub.status || !period) {
             console.warn(`[Webhook] customer.subscription.updated missing required fields`);
             break;
           }
@@ -88,9 +87,9 @@ export const processWebhookEvent = internalAction({
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
             status: mapStripeStatus(sub.status),
-            cancelAtPeriodEnd: sub.cancel_at_period_end ?? false,
-            currentPeriodStart: sub.current_period_start * 1000,
-            currentPeriodEnd: sub.current_period_end * 1000,
+            cancelAtPeriodEnd: isCancelScheduled(sub),
+            currentPeriodStart: period.start * 1000,
+            currentPeriodEnd: period.end * 1000,
             plan: sub.metadata?.planId,
           });
           break;
