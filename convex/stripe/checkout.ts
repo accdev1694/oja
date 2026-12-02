@@ -105,8 +105,8 @@ export const createPortalSession = action({
 /**
  * Cancel the user's paid subscription via Stripe (cancel_at_period_end) so
  * billing actually stops. Stripe is the source of truth: the
- * customer.subscription.updated webhook syncs the local status (the existing
- * mapping marks it "cancelled" immediately, same as cancelling in the portal).
+ * customer.subscription.updated webhook syncs cancelAtPeriodEnd; access ends
+ * when customer.subscription.deleted arrives at period end.
  */
 export const cancelSubscription = action({
   args: {},

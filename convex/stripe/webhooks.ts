@@ -3,7 +3,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
-import { getSubscriptionPeriod, isCancelScheduled, SubscriptionEventData } from "./subscriptionEvent";
+import { getSubscriptionPeriod, isCancelScheduled, mapStripeStatus, SubscriptionEventData } from "./subscriptionEvent";
 
 /** Minimal shape of a Stripe webhook event data object. */
 interface StripeEventData extends SubscriptionEventData {
@@ -20,24 +20,6 @@ async function getStripeClient() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: "2026-01-28.clover" as const,
   });
-}
-
-// cancel_at_period_end does NOT change the status: the user keeps Premium until
-// Stripe sends customer.subscription.deleted at period end (see
-// handleSubscriptionDeleted, which downgrades and prunes). It is stored
-// separately as `cancelAtPeriodEnd` so the UI can show "Cancels at period end".
-function mapStripeStatus(
-  stripeStatus: string
-): "active" | "cancelled" | "expired" | "trial" {
-  switch (stripeStatus) {
-    case "active": return "active";
-    case "trialing": return "trial";
-    case "canceled":
-    case "unpaid":
-    case "past_due": return "cancelled";
-    case "incomplete_expired": return "expired";
-    default: return "active";
-  }
 }
 
 export const processWebhookEvent = internalAction({
@@ -83,10 +65,13 @@ export const processWebhookEvent = internalAction({
             console.warn(`[Webhook] customer.subscription.updated missing required fields`);
             break;
           }
+          const status = mapStripeStatus(sub.status);
+          // Not settled yet (e.g. first payment pending): leave access as it is.
+          if (!status) break;
           await ctx.runMutation(internal.stripe.handleSubscriptionUpdated, {
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
-            status: mapStripeStatus(sub.status),
+            status,
             cancelAtPeriodEnd: isCancelScheduled(sub),
             currentPeriodStart: period.start * 1000,
             currentPeriodEnd: period.end * 1000,

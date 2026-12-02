@@ -1,4 +1,4 @@
-import { getSubscriptionPeriod, isCancelScheduled } from "../../convex/stripe/subscriptionEvent";
+import { getSubscriptionPeriod, isCancelScheduled, mapStripeStatus } from "../../convex/stripe/subscriptionEvent";
 
 describe("getSubscriptionPeriod", () => {
   it("reads the period from the subscription item (current API versions)", () => {
@@ -26,5 +26,24 @@ describe("isCancelScheduled", () => {
   it("is false when nothing is scheduled", () => {
     expect(isCancelScheduled({})).toBe(false);
     expect(isCancelScheduled({ cancel_at_period_end: false, cancel_at: null })).toBe(false);
+  });
+});
+
+describe("mapStripeStatus", () => {
+  it.each([
+    ["active", "active"],
+    ["trialing", "trial"],
+    ["past_due", "cancelled"],
+    ["unpaid", "cancelled"],
+    ["canceled", "cancelled"],
+    ["paused", "expired"],
+    ["incomplete_expired", "expired"],
+  ])("maps %s to %s", (stripeStatus, expected) => {
+    expect(mapStripeStatus(stripeStatus)).toBe(expected);
+  });
+
+  it("never grants access for incomplete or unknown statuses", () => {
+    expect(mapStripeStatus("incomplete")).toBeNull();
+    expect(mapStripeStatus("something_new")).toBeNull();
   });
 });

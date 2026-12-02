@@ -33,3 +33,24 @@ export function getSubscriptionPeriod(
 export function isCancelScheduled(sub: SubscriptionEventData): boolean {
   return sub.cancel_at_period_end === true || typeof sub.cancel_at === "number";
 }
+
+/**
+ * Maps a Stripe status to Oja's. Returns null when the update must not change
+ * access: `incomplete` (first payment pending) and statuses we do not know.
+ * A scheduled cancellation does not change the status: the user keeps Premium
+ * until Stripe sends customer.subscription.deleted.
+ */
+export function mapStripeStatus(
+  stripeStatus: string
+): "active" | "cancelled" | "expired" | "trial" | null {
+  switch (stripeStatus) {
+    case "active": return "active";
+    case "trialing": return "trial";
+    case "canceled":
+    case "unpaid":
+    case "past_due": return "cancelled";
+    case "paused":
+    case "incomplete_expired": return "expired";
+    default: return null;
+  }
+}
