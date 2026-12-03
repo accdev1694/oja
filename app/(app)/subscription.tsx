@@ -31,7 +31,7 @@ import {
   FeatureComparison,
   PlanOptionsList,
 } from "@/components/subscription/PlanOptions";
-import { getSubscriptionView, type SubscriptionLike } from "@/components/subscription/subscriptionState";
+import { getCancelText, getSubscriptionView, type SubscriptionKind, type SubscriptionLike } from "@/components/subscription/subscriptionState";
 import { getTrialDaysLeft } from "@/convex/stripe/trialDays";
 
 export default function SubscriptionScreen() {
@@ -50,6 +50,9 @@ export default function SubscriptionScreen() {
   const [portalLoading, setPortalLoading] = useState(false);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // Fixed when the dialog opens: the plan changes underneath it once cancelled
+  const [cancelKind, setCancelKind] = useState<SubscriptionKind>("paying");
+  const cancelText = getCancelText(cancelKind);
 
   const loading = subscription === undefined;
   const view = getSubscriptionView(subscription);
@@ -117,17 +120,15 @@ export default function SubscriptionScreen() {
       await cancelSub();
       safeHaptics.warning();
       setShowCancelModal(false);
-      alert(
-        "Subscription Cancelled",
-        firstName ? `${firstName}, you won't be billed again. Paid access continues until the end of your billing period.` : "You won't be billed again. Paid access continues until the end of your billing period."
-      );
+      const { doneTitle, doneBody } = getCancelText(cancelKind);
+      alert(doneTitle, firstName ? `${firstName}: ${doneBody}` : doneBody);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       alert("Error", message || "Failed to cancel");
     } finally {
       setCancelLoading(false);
     }
-  }, [cancelSub, alert, firstName]);
+  }, [cancelSub, alert, firstName, cancelKind]);
 
   if (loading) {
     return (
@@ -165,7 +166,10 @@ export default function SubscriptionScreen() {
           subscription={details}
           portalLoading={portalLoading}
           onManageSubscription={handleManageSubscription}
-          onShowCancelModal={() => setShowCancelModal(true)}
+          onShowCancelModal={() => {
+            setCancelKind(view.kind);
+            setShowCancelModal(true);
+          }}
         />
 
         {/* Scan Rewards */}
@@ -207,11 +211,8 @@ export default function SubscriptionScreen() {
           size={48}
           color={colors.semantic.warning}
         />
-        <Text style={styles.modalTitle}>Cancel Subscription?</Text>
-        <Text style={styles.modalBody}>
-          You keep Premium until the end of your billing period, then go back to
-          2 lists and 30 pantry items. Your scan rewards tier will be kept.
-        </Text>
+        <Text style={styles.modalTitle}>{cancelText.title}</Text>
+        <Text style={styles.modalBody}>{cancelText.body}</Text>
         <View style={styles.modalActions}>
           <GlassButton
             variant="secondary"
@@ -219,7 +220,7 @@ export default function SubscriptionScreen() {
             onPress={() => setShowCancelModal(false)}
             style={styles.modalButton}
           >
-            Keep Subscription
+            {cancelText.keep}
           </GlassButton>
           <GlassButton
             variant="danger"
@@ -228,7 +229,7 @@ export default function SubscriptionScreen() {
             loading={cancelLoading}
             style={styles.modalButton}
           >
-            Cancel
+            {cancelText.confirm}
           </GlassButton>
         </View>
       </GlassModal>

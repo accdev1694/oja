@@ -31,6 +31,37 @@ export function getSubscriptionView(sub: SubscriptionLike | null | undefined): S
   return { kind, isCancelScheduled: kind === "paying" && sub.cancelAtPeriodEnd === true, isExpired };
 }
 
+export interface CancelText {
+  title: string;
+  body: string;
+  keep: string;
+  confirm: string;
+  doneTitle: string;
+  doneBody: string;
+}
+
+/** The cancel dialog. Ending a free trial removes Premium at once; a paid plan runs on. */
+export function getCancelText(kind: SubscriptionKind): CancelText {
+  if (kind === "freeTrial") {
+    return {
+      title: "End Free Trial?",
+      body: "Premium stops straight away and you go to the free plan: 2 lists and 30 pantry items. Pantry items over the limit are archived. The trial cannot be restarted. You have not been charged.",
+      keep: "Keep Trial",
+      confirm: "End trial",
+      doneTitle: "Trial Ended",
+      doneBody: "You are now on the free plan. You have not been charged.",
+    };
+  }
+  return {
+    title: "Cancel Subscription?",
+    body: "You keep Premium until the end of your billing period, then go back to 2 lists and 30 pantry items. Your scan rewards tier will be kept.",
+    keep: "Keep Subscription",
+    confirm: "Cancel",
+    doneTitle: "Subscription Cancelled",
+    doneBody: "You won't be billed again. Paid access continues until the end of your billing period.",
+  };
+}
+
 export interface PlanCardText {
   title: string;
   status: string;

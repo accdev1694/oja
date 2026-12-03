@@ -58,25 +58,57 @@ describe("invoice.created", () => {
 });
 
 describe("subscription.updated with no row", () => {
-  const ctx = (userExists: boolean) => ({
-    db: {
-      query: () => ({ withIndex: () => ({ collect: async () => [] }) }),
-      normalizeId: (_table: string, id: string) => (id === "garbage" ? null : id),
-      get: async () => (userExists ? { _id: "user_1" } : null),
-      patch: jest.fn(),
-    },
-  });
-  const args = { stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1", status: "active", currentPeriodStart: 1, currentPeriodEnd: 2 };
+  const makeCtx = (userExists: boolean, open: object[] = []) => {
+    const insert = jest.fn();
+    const ctx = {
+      db: {
+        query: (table: string) => ({
+          withIndex: () => ({ collect: async () => (table === "discrepancies" ? open : []) }),
+        }),
+        normalizeId: (_table: string, id: string) => (id === "garbage" ? null : id),
+        get: async () => (userExists ? { _id: "user_1" } : null),
+        patch: jest.fn(),
+        insert,
+      },
+    };
+    return { ctx, insert };
+  };
+  const args = { stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1", status: "active", currentPeriodStart: 1, currentPeriodEnd: 2, userId: "user_1" };
+  const old = Date.now() - 2 * 60 * 60 * 1000;
 
-  it("throws for one of our users so Stripe retries", async () => {
-    await expect(updated._handler(ctx(true), { ...args, userId: "user_1" })).rejects.toThrow("retry");
+  it("throws for a new subscription of ours so Stripe retries", async () => {
+    const { ctx, insert } = makeCtx(true);
+    await expect(updated._handler(ctx, { ...args, subscriptionCreated: Date.now() })).rejects.toThrow("retry");
+    await expect(updated._handler(ctx, { ...args, eventCreated: Math.floor(Date.now() / 1000) })).rejects.toThrow("retry");
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("records an old subscription for an admin and completes", async () => {
+    const { ctx, insert } = makeCtx(true);
+    // A fresh event on an old subscription: no checkout is coming
+    await expect(
+      updated._handler(ctx, { ...args, subscriptionCreated: old, eventCreated: Math.floor(Date.now() / 1000) })
+    ).resolves.toBeUndefined();
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert.mock.calls[0][0]).toBe("discrepancies");
+  });
+
+  it("does not record the same subscription twice", async () => {
+    const { ctx, insert } = makeCtx(true, [
+      { type: "stripe_subscription_without_row", metadata: { stripeSubscriptionId: "sub_1" } },
+    ]);
+    await updated._handler(ctx, { ...args, subscriptionCreated: old });
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it("ignores customers that are not ours, and ended subscriptions", async () => {
-    await expect(updated._handler(ctx(true), args)).resolves.toBeUndefined();
-    await expect(updated._handler(ctx(true), { ...args, userId: "garbage" })).resolves.toBeUndefined();
-    await expect(updated._handler(ctx(false), { ...args, userId: "user_1" })).resolves.toBeUndefined();
-    await expect(updated._handler(ctx(true), { ...args, userId: "user_1", status: "cancelled" })).resolves.toBeUndefined();
+    const { ctx, insert } = makeCtx(true);
+    const recent = { ...args, subscriptionCreated: Date.now() };
+    await expect(updated._handler(ctx, { ...recent, userId: undefined })).resolves.toBeUndefined();
+    await expect(updated._handler(ctx, { ...recent, userId: "garbage" })).resolves.toBeUndefined();
+    await expect(updated._handler(makeCtx(false).ctx, recent)).resolves.toBeUndefined();
+    await expect(updated._handler(ctx, { ...recent, status: "cancelled" })).resolves.toBeUndefined();
+    expect(insert).not.toHaveBeenCalled();
   });
 });
 

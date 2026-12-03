@@ -67,7 +67,7 @@ export function useStockItemActions(input: StockItemActionsInput) {
             try {
               for (const group of duplicateGroups) {
                 const priceRank = (source?: string) =>
-                  source === "receipt"
+                  source === "receipt" || source === "personal"
                     ? 3
                     : source === "user"
                       ? 2

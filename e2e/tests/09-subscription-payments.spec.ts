@@ -111,6 +111,20 @@ test.describe("9. Subscription & Payments", () => {
     await expect(page.getByText("Trial ends", { exact: false })).toBeVisible();
   });
 
+  test("9.5b TC-SUBS-010 — free trial can be ended, with an honest confirm", async ({
+    page,
+  }) => {
+    await gotoSubscription(page);
+
+    // Open the dialog only: ending the shared E2E user's trial is destructive
+    await clickPressable(page, "End trial", { exact: true });
+    await expect(page.getByText("End Free Trial?", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Premium stops straight away", { exact: false })
+    ).toBeVisible();
+    await clickPressable(page, "Keep Trial", { exact: true });
+  });
+
   // ── 9.4 Scan Rewards Card ─────────────────────────────────
 
   test("9.6 TC-SUBS-015 — scan rewards card shows tier", async ({ page }) => {

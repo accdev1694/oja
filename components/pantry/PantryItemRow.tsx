@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { isRealPantryPrice } from "@/convex/lib/priceSource";
 import { View, Text, StyleSheet } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeOut, runOnJS } from "react-native-reanimated";
@@ -165,7 +166,7 @@ export const PantryItemRow = React.memo(function PantryItemRow({
                   {!isArchived && item.lastPrice != null && (
                     <Text style={styles.priceEstimate}>
                       £{item.lastPrice.toFixed(2)}
-                      {item.priceSource !== "receipt" && " est."}
+                      {!isRealPantryPrice(item.priceSource) && " est."}
                     </Text>
                   )}
                   {isArchived && (

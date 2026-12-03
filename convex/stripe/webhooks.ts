@@ -3,6 +3,7 @@ import { internalAction, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { applyPointsToInvoice } from "./invoiceCredit";
+import { handleMissingRow } from "./missingRow";
 import { getPlan, getScheduledEnd, getSubscriptionPeriod, isStaleEvent, mapStripeStatus, pickSubscriptionRow, SubscriptionEventData } from "./subscriptionEvent";
 
 /** Minimal shape of a Stripe webhook event data object. */
@@ -13,6 +14,8 @@ interface StripeEventData extends SubscriptionEventData {
   status?: string;
   billing_reason?: string;
   metadata?: Record<string, string>;
+  /** Unix seconds the Stripe object was created */
+  created?: number;
 }
 
 export const processWebhookEvent = internalAction({
@@ -69,6 +72,7 @@ export const processWebhookEvent = internalAction({
             stripeCustomerId: sub.customer,
             stripeSubscriptionId: sub.id,
             userId: sub.metadata?.convexUserId,
+            subscriptionCreated: sub.created === undefined ? undefined : sub.created * 1000,
             status,
             cancelAtPeriodEnd: scheduledEnd !== null,
             currentPeriodStart: period.start * 1000,
@@ -220,18 +224,15 @@ export const handleCheckoutCompleted = internalMutation({
 });
 
 export const handleSubscriptionUpdated = internalMutation({
-  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), userId: v.optional(v.string()), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()), eventCreated: v.optional(v.number()) },
+  args: { stripeCustomerId: v.string(), stripeSubscriptionId: v.string(), userId: v.optional(v.string()), subscriptionCreated: v.optional(v.number()), status: v.union(v.literal("active"), v.literal("cancelled"), v.literal("expired"), v.literal("trial")), currentPeriodStart: v.number(), currentPeriodEnd: v.number(), plan: v.optional(v.string()), cancelAtPeriodEnd: v.optional(v.boolean()), eventCreated: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const rows = await ctx.db.query("subscriptions").withIndex("by_stripe_customer", q => q.eq("stripeCustomerId", args.stripeCustomerId)).collect();
     const sub = pickSubscriptionRow(rows, args.stripeSubscriptionId);
     const grantsAccess = args.status === "active" || args.status === "trial";
     if (!sub) {
-      // This can arrive before checkout.session.completed creates the row.
-      // Throw so Stripe retries, but only for an account that exists here;
-      // Stripe stops retrying on its own after a few days.
       const userId = args.userId ? ctx.db.normalizeId("users", args.userId) : null;
       if (grantsAccess && userId && (await ctx.db.get(userId))) {
-        throw new Error(`No subscription row yet for ${args.stripeSubscriptionId}; retry after checkout`);
+        await handleMissingRow(ctx, { ...args, userId });
       }
       return;
     }

@@ -1,4 +1,4 @@
-import { getPlanCardText, getSubscriptionView } from "../../components/subscription/subscriptionState";
+import { getCancelText, getPlanCardText, getSubscriptionView } from "../../components/subscription/subscriptionState";
 import { getTrialDaysLeft } from "../../convex/stripe/trialDays";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,6 +29,20 @@ describe("getSubscriptionView / getPlanCardText", () => {
     const sub = { status: "active", isActive: true, currentPeriodEnd: 3 };
     expect(getSubscriptionView(sub).kind).toBe("complimentary");
     expect(getPlanCardText(sub, date).dateLine).toBe("Access until D3");
+  });
+});
+
+describe("getCancelText", () => {
+  it("tells a free-trial user Premium stops at once and nothing was charged", () => {
+    const text = getCancelText("freeTrial");
+    expect(text.confirm).toBe("End trial");
+    expect(text.body).toMatch(/stops straight away/);
+    expect(text.body).toMatch(/not been charged/);
+    expect(text.body).not.toMatch(/billing period/);
+  });
+
+  it("tells a paying user access runs to the end of the period", () => {
+    expect(getCancelText("paying").body).toMatch(/until the end of your billing period/);
   });
 });
 

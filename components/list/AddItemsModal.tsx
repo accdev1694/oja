@@ -19,6 +19,8 @@ import { mapVariantSizes } from "@/lib/variantMapper";
 import { useCapsulePulse } from "@/hooks/useCapsulePulse";
 import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
 import { useSuggestionPrefill } from "@/hooks/useSuggestionPrefill";
+import { priceOrigin } from "@/lib/list/priceOrigin";
+import type { ListPriceSource } from "@/convex/lib/priceSource";
 
 import { styles } from "./add-items/styles";
 import { AddItemsHeader } from "./add-items/AddItemsHeader";
@@ -42,7 +44,7 @@ interface SelectedItem {
   size?: string;
   unit?: string;
   estimatedPrice?: number;
-  priceSource?: "manual";
+  priceSource?: ListPriceSource;
   quantity: number;
   source: "search" | "pantry" | "manual";
   pantryItemId?: Id<"pantryItems">;
@@ -243,12 +245,13 @@ export function AddItemsModal({
     const name = selectedSuggestion?.name || itemName.trim();
     if (!name) return;
     resetInputFields();
+    const price = variant?.price ?? (manualPrice ? parseFloat(manualPrice) : undefined);
     addItemToList({
       name, quantity: parseInt(manualQty, 10) || 1,
       size: variant?.size || manualSize || undefined, unit: variant?.unit || undefined,
-      estimatedPrice: variant?.price ?? (manualPrice ? parseFloat(manualPrice) : undefined),
+      estimatedPrice: price,
       category: selectedSuggestion?.category || scannedCategory, source: "manual",
-      priceSource: variant?.price == null && priceTyped ? "manual" : undefined,
+      priceSource: priceOrigin(price, { typed: variant?.price == null && priceTyped, variant, suggestion: selectedSuggestion }),
       pantryItemId: selectedSuggestion?.pantryItemId ? (selectedSuggestion.pantryItemId as Id<"pantryItems">) : undefined,
     });
   }, [variantOptions, selectedSuggestion, itemName, manualQty, manualSize, manualPrice, priceTyped, scannedCategory, addItemToList, resetInputFields]);
@@ -263,7 +266,7 @@ export function AddItemsModal({
     await addItemToList({
       name: trimmed, quantity: qty, size: manualSize || undefined, unit: selectedVariant?.unit || undefined,
       estimatedPrice: price, category: selectedSuggestion?.category || scannedCategory, source: "manual",
-      priceSource: priceTyped ? "manual" : undefined,
+      priceSource: priceOrigin(price, { typed: priceTyped, suggestion: selectedSuggestion, estimate: priceEstimate?.cheapest }),
       pantryItemId: selectedSuggestion?.pantryItemId ? (selectedSuggestion.pantryItemId as Id<"pantryItems">) : undefined,
     });
     resetInputFields();

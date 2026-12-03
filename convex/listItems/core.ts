@@ -89,10 +89,11 @@ export const create = mutation({
 
     // A price is only "real" when the caller says so (or it is the pantry's own
     // receipt price). Anything unlabelled is marked as an estimate.
-    if (estimatedPrice !== undefined && priceSource === undefined) {
-      priceSource =
+    if (estimatedPrice !== undefined) {
+      priceSource ??=
         pantry?.lastPrice === estimatedPrice ? listSourceFromPantry(pantry?.priceSource) : "ai";
-      priceConfidence = priceConfidence ?? 0.5;
+      // Only the keyword fallback below is "rough" (0.3) and worth refining
+      if (priceSource !== "manual") priceConfidence ??= priceSource === "ai" ? 0.5 : 0.8;
     }
 
     // Apply emergency estimates if needed

@@ -5,6 +5,7 @@ import {
   calculateSimilarity,
 } from "./lib/fuzzyMatch";
 import { conflictsWithQuery } from "./lib/itemQualifiers";
+import { listSourceFromPantry, type ListPriceSource } from "./lib/priceSource";
 
 /**
  * Search for item suggestions based on user input.
@@ -39,7 +40,7 @@ export const searchItems = query({
       pantryItemId?: string;
       stockLevel?: string;
       estimatedPrice?: number;
-      priceSource?: "personal" | "crowdsourced" | "ai";
+      priceSource?: ListPriceSource;
       storeName?: string;
       size?: string;
       unit?: string;
@@ -91,7 +92,7 @@ export const searchItems = query({
             pantryItemId: item._id,
             stockLevel: item.stockLevel,
             estimatedPrice: item.lastPrice,
-            priceSource: item.priceSource === "receipt" ? "personal" : undefined,
+            priceSource: listSourceFromPantry(item.priceSource),
             storeName: item.lastStoreName,
             size: item.defaultSize,
             unit: item.defaultUnit,
@@ -241,6 +242,7 @@ export const searchItems = query({
               pantryItemId: item._id,
               stockLevel: item.stockLevel,
               estimatedPrice: item.lastPrice,
+              priceSource: listSourceFromPantry(item.priceSource),
               category: item.category,
             });
           }

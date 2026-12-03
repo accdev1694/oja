@@ -5,6 +5,7 @@ import {
   optionalUser, 
   requireEditableList 
 } from "./helpers";
+import { repriceListForStore } from "./reprice";
 import { 
   getStoreInfoSafe, 
   isValidStoreId 
@@ -236,6 +237,9 @@ export const setStore = mutation({
             },
           ];
 
+    // Reprice first: the helper reads the store being left from `list`
+    const repriced = await repriceListForStore(ctx, list, args.normalizedStoreId);
+
     await ctx.db.patch(args.id, {
       normalizedStoreId: args.normalizedStoreId,
       storeName: storeInfo.displayName,
@@ -243,6 +247,6 @@ export const setStore = mutation({
       updatedAt: Date.now(),
     });
 
-    return await ctx.db.get(args.id);
+    return { storeName: storeInfo.displayName, repriced };
   },
 });

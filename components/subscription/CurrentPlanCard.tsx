@@ -44,7 +44,15 @@ export function CurrentPlanCard({
           </View>
         </View>
 
-        {/* Only a bought subscription has anything to manage or cancel */}
+        {kind === "freeTrial" && (
+          <View style={[styles.planActions, styles.trialActions]}>
+            <Pressable onPress={onShowCancelModal} style={styles.cancelLink}>
+              <Text style={styles.cancelLinkText}>End trial</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Only a bought subscription has anything to manage */}
         {kind === "paying" && (
           <View style={styles.planActions}>
             <GlassButton
@@ -100,6 +108,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.glass.border,
   },
+  trialActions: { justifyContent: "flex-end" },
   cancelLink: { padding: spacing.sm },
   cancelLinkText: {
     ...typography.bodyMedium,

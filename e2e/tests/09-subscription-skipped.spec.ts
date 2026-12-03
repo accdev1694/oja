@@ -35,10 +35,10 @@ test.describe("9. Subscription & Payments (skipped)", () => {
     test.skip(true, "Stripe portal requires active paid subscription");
   });
 
-  test("9.29 TC-SUBS-010 — cancel subscription flow", async () => {
+  test("9.29 TC-SUBS-010 — confirm cancel subscription or end trial", async () => {
     test.skip(
       true,
-      "Cancellation is destructive and requires active paid subscription"
+      "Confirming is destructive; the End trial dialog is covered in 9.5b"
     );
   });
 

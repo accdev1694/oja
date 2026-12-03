@@ -11,6 +11,7 @@ import { getUserListPermissions } from "../partners";
 import { resolveVariantWithPrice } from "../lib/priceResolver";
 import { isValidSize as isSizeValid, cleanItemForStorage } from "../lib/itemNameParser";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
+import { isSameSize, sizeLabel } from "../lib/sameSize";
 import { Id } from "../_generated/dataModel";
 
 /**
@@ -50,7 +51,10 @@ export const refreshListPrices = mutation({
     const userRegion = user.postcodePrefix || user.country || "UK";
 
     // Filter to items that need price refresh
-    const refreshableItems = items.filter(item => !item.isChecked && !item.priceOverride);
+    // A price the user typed is theirs: never replace it
+    const refreshableItems = items.filter(
+      item => !item.isChecked && !item.priceOverride && item.priceSource !== "manual"
+    );
     const emptyChanges: { name: string; oldPrice?: number; newPrice: number }[] = [];
     if (refreshableItems.length === 0) {
       return { updated: 0, total: items.length, withoutPriceData: 0, changes: emptyChanges };
@@ -229,26 +233,59 @@ export const applyHealthSwap = mutation({
   },
 });
 
+/** A keyword fallback nobody has typed over or ticked off. */
+function isRefinable(item: {
+  isChecked: boolean;
+  priceOverride?: boolean;
+  priceSource?: string;
+  priceConfidence?: number;
+}): boolean {
+  if (item.isChecked || item.priceOverride || item.priceSource !== "ai") return false;
+  return (item.priceConfidence ?? 0) <= 0.3;
+}
+
+/** How long an AI estimate (e.g. from the add form) is reused instead of repeated. */
+const REUSE_ESTIMATE_MS = 10 * 60 * 1000;
+
 /** Item details for AI price refinement; null unless the caller may edit it. */
 export const getForRefine = internalQuery({
   args: { itemId: v.id("listItems") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const item = await ctx.db.get(args.itemId);
-    if (!item || item.isChecked || item.priceOverride || item.priceSource !== "ai") return null;
+    if (!item || !isRefinable(item)) return null;
     const perms = await getUserListPermissions(ctx, item.listId, user._id);
     if (!perms.canEdit) return null;
     const list = await ctx.db.get(item.listId);
-    return { name: item.name, storeName: list?.storeName };
+
+    const recent = await ctx.db
+      .query("currentPrices")
+      .withIndex("by_item_store", (q) =>
+        q.eq("normalizedName", item.name.toLowerCase().trim()).eq("storeName", "AI Estimate")
+      )
+      .first();
+    const wanted = sizeLabel(item.size, item.unit);
+    const priced = sizeLabel(recent?.size, recent?.unit);
+    const reusable =
+      recent && Date.now() - recent.updatedAt < REUSE_ESTIMATE_MS &&
+      (!wanted || (priced !== undefined && isSameSize(wanted, priced)));
+
+    return {
+      name: item.name,
+      storeName: list?.storeName,
+      size: item.size,
+      unit: item.unit,
+      cachedPrice: reusable ? recent.unitPrice : undefined,
+    };
   },
 });
 
 export const applyRefinedPrice = internalMutation({
-  args: { itemId: v.id("listItems"), price: v.number() },
+  args: { itemId: v.id("listItems"), price: v.number(), size: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.itemId);
-    // Re-check: the user may have typed a price or ticked it off meanwhile
-    if (!item || item.isChecked || item.priceOverride || item.priceSource !== "ai") return false;
+    // Re-check: the user may have typed a price, ticked it off or resized it meanwhile
+    if (!item || !isRefinable(item) || item.size !== args.size) return false;
     if (!(args.price > 0) || args.price === item.estimatedPrice) return false;
     await ctx.db.patch(args.itemId, {
       estimatedPrice: args.price,

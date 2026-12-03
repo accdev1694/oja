@@ -1,5 +1,5 @@
 import { memo, useState, useCallback, useRef } from "react";
-import { View, Text, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, Pressable } from "react-native";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -18,6 +18,8 @@ import { useVariantSelection } from "@/hooks/useVariantSelection";
 import { useItemPriceEstimation } from "@/hooks/useItemPriceEstimation";
 import { InlineSuggestions } from "./InlineSuggestions";
 import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
+import { priceOrigin } from "@/lib/list/priceOrigin";
+import { AddItemFormHints } from "./AddItemFormHints";
 import { styles } from "./addItemForm.styles";
 
 export interface AddItemFormProps {
@@ -50,6 +52,7 @@ export const AddItemForm = memo(function AddItemForm({
   const updateItem = useMutation(api.listItems.update);
   const refinePrice = useRefineListItemPrice();
   const typedPriceRef = useRef<string | null>(null);
+  const pickedRef = useRef<{ estimatedPrice?: number; priceSource?: string } | null>(null);
 
   const { triggerPrefetch } = useVariantPrefetch({ store: listStoreName ?? "tesco" });
 
@@ -79,6 +82,7 @@ export const AddItemForm = memo(function AddItemForm({
     handleVariantSelect,
     clearVariantSelection,
     setVariantSizeUnit,
+    filledVariantRef,
   } = useVariantSelection({
     itemName: newItemName,
     listUserId,
@@ -93,6 +97,7 @@ export const AddItemForm = memo(function AddItemForm({
     isEstimatingPrice,
     markUserTypedPrice,
     resetUserTypedPrice,
+    pendingEstimate,
   } = useItemPriceEstimation({
     itemName: newItemName,
     itemVariants,
@@ -123,6 +128,8 @@ export const AddItemForm = memo(function AddItemForm({
     clearItemSuggestions();
     resetUserTypedPrice();
     typedPriceRef.current = null;
+    pickedRef.current = null;
+    filledVariantRef.current = null;
   }
 
   async function addItemToList(
@@ -133,19 +140,22 @@ export const AddItemForm = memo(function AddItemForm({
     unit?: string | null
   ) {
     try {
-      const typed = price !== undefined && typedPriceRef.current === newItemPrice;
+      const priceSource = priceOrigin(price, {
+        typed: typedPriceRef.current === newItemPrice,
+        variant: filledVariantRef.current, suggestion: pickedRef.current, estimate: priceEstimate?.cheapest,
+      });
       const result = await addItem({
         listId,
         name,
         quantity,
         estimatedPrice: price,
-        ...(typed ? { priceSource: "manual" as const } : {}),
+        ...(priceSource ? { priceSource } : {}),
         ...(size ? { size } : {}),
         ...(unit ? { unit } : {}),
         force: true,
       });
 
-      refinePrice(result);
+      refinePrice(result, pendingEstimate(name));
       haptic("success");
       resetForm();
     } catch (error) {
@@ -290,6 +300,7 @@ export const AddItemForm = memo(function AddItemForm({
               isLoading={isSuggestionsSearchLoading}
               onSelect={(suggestion) => {
                 const name = acceptSuggestion(suggestion);
+                pickedRef.current = suggestion;
                 setNewItemName(name);
                 setShowSuggestionsDropdown(false);
                 if (suggestion.estimatedPrice && !newItemPrice) {
@@ -339,14 +350,10 @@ export const AddItemForm = memo(function AddItemForm({
               />
             </View>
 
-            {priceEstimate && priceEstimate.cheapest && (!itemVariants || itemVariants.length === 0) && (
-              <Text style={styles.priceHint}>
-                {priceEstimate.cheapest.confidence != null && priceEstimate.cheapest.confidence < 0.1
-                  ? `~£${priceEstimate.cheapest.price.toFixed(2)} est.`
-                  : `Based on £${priceEstimate.cheapest.price.toFixed(2)} at ${priceEstimate.cheapest.storeName}`
-                }
-              </Text>
-            )}
+            <AddItemFormHints
+              cheapest={!itemVariants || itemVariants.length === 0 ? priceEstimate?.cheapest : undefined}
+              isEstimating={isEstimatingPrice}
+            />
 
             {variantOptions.length > 0 && (
               <View style={styles.variantPickerContainer}>
@@ -369,13 +376,6 @@ export const AddItemForm = memo(function AddItemForm({
                 >
                   <Text style={styles.notSureText}>Not sure</Text>
                 </Pressable>
-              </View>
-            )}
-
-            {isEstimatingPrice && (
-              <View style={styles.estimatingContainer}>
-                <ActivityIndicator size="small" color={colors.accent.primary} />
-                <Text style={styles.estimatingText}>Getting price estimate...</Text>
               </View>
             )}
           </View>

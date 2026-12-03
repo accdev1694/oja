@@ -12,6 +12,7 @@ import {
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { normalizeCategory } from "../lib/categoryNormalizer";
 import { chunk, parseJsonArray, runJsonBatches, trackBatchUsage } from "./batches";
+import { isSameSize, sizeLabel } from "../lib/sameSize";
 
 const VARIANT_BATCH_SIZE = 10;
 
@@ -105,6 +106,10 @@ export const estimateItemPrice = action({
     itemName: v.string(),
     storeName: v.optional(v.string()),
     postcodePrefix: v.optional(v.string()),
+    size: v.optional(v.string()),
+    unit: v.optional(v.string()),
+    // Ignored: sent by older installed builds. Remove after one release.
+    userId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // The caller is whoever is signed in, never a client-supplied id
@@ -171,11 +176,16 @@ export const estimateItemPrice = action({
       // Ignore -- context is optional
     }
 
+    const size = sizeLabel(args.size, args.unit);
+    const sizeBlock = size
+      ? `\nThe price must be for exactly this size: ${size}. Also return "defaultSize" and "defaultUnit" for the size you priced.`
+      : "";
+
     const prompt = `Provide current UK supermarket price, category, and variants for "${args.itemName}".${
       contextBlock
         ? `\n${contextBlock}\nUse the community data to anchor your estimate. Stay within the reported range unless you have strong reason to disagree.\n`
         : ""
-    }
+    }${sizeBlock}
 Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "...", "estimatedPrice": 1.15, "hasVariants": true, "variants": [...]}`;
 
     try {
@@ -205,8 +215,8 @@ Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "..
           itemName: toGroceryTitleCase(result.name || args.itemName),
           unitPrice: aiPrice,
           userId: user._id,
-          size: result.defaultSize || undefined,
-          unit: result.defaultUnit || undefined,
+          size: result.defaultSize || args.size,
+          unit: result.defaultUnit || args.unit,
           confidence: isAnchored ? 0.3 : undefined,
         });
       }
@@ -242,25 +252,37 @@ Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "..
 
 /**
  * Replace a rough keyword estimate on a list item with an AI estimate. Call after
- * adding; rate limits and quotas are enforced by estimateItemPrice.
+ * adding; rate limits and quotas are enforced by estimateItemPrice. A recent AI
+ * estimate for the same item and size is reused without another AI call.
  */
 export const refineListItemPrice = action({
   args: { itemId: v.id("listItems") },
   handler: async (ctx, args): Promise<{ updated: boolean; price?: number }> => {
-    const item: { name: string; storeName?: string } | null =
-      await ctx.runQuery(internal.listItems.getForRefine, { itemId: args.itemId });
+    const item: {
+      name: string; storeName?: string; size?: string; unit?: string; cachedPrice?: number;
+    } | null = await ctx.runQuery(internal.listItems.getForRefine, { itemId: args.itemId });
     if (!item) return { updated: false };
 
-    const estimate: { estimatedPrice?: number } | null = await ctx.runAction(api.ai.estimateItemPrice, {
-      itemName: item.name,
-      storeName: item.storeName,
-    });
-    const price = estimate?.estimatedPrice;
+    let price = item.cachedPrice;
+    if (price === undefined) {
+      const estimate: { estimatedPrice?: number; defaultSize?: string; defaultUnit?: string } | null =
+        await ctx.runAction(api.ai.estimateItemPrice, {
+          itemName: item.name,
+          storeName: item.storeName,
+          size: item.size,
+          unit: item.unit,
+        });
+      const wanted = sizeLabel(item.size, item.unit);
+      const priced = sizeLabel(estimate?.defaultSize, estimate?.defaultUnit);
+      if (wanted && priced && !isSameSize(wanted, priced)) return { updated: false };
+      price = estimate?.estimatedPrice;
+    }
     if (typeof price !== "number" || !(price > 0)) return { updated: false };
 
     const updated: boolean = await ctx.runMutation(internal.listItems.applyRefinedPrice, {
       itemId: args.itemId,
       price,
+      size: item.size,
     });
     return updated ? { updated, price } : { updated };
   },

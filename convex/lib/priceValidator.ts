@@ -73,11 +73,10 @@ export function getEmergencyPriceEstimate(
 
   // Common item patterns for better estimates
   const match = matchKeywordEstimate(itemName);
-  if (match) return { price: match.price, size: match.size, unit: match.unit };
 
   return {
-    price: categoryPrices[category || ""] || 1.50,
-    size: "per item",
-    unit: "each",
+    price: match?.price ?? categoryPrices[category || ""] ?? 1.50,
+    size: match?.size ?? "per item",
+    unit: match?.unit ?? "each",
   };
 }

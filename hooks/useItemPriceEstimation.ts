@@ -17,6 +17,7 @@ export function useItemPriceEstimation({
 
   const [isEstimatingPrice, setIsEstimatingPrice] = useState(false);
   const userHasTypedPrice = useRef(false);
+  const inFlight = useRef<{ name: string; done: Promise<unknown> } | null>(null);
 
   const trimmedName = itemName.trim();
 
@@ -46,11 +47,15 @@ export function useItemPriceEstimation({
     if (priceEstimate !== null || (itemVariants && itemVariants.length > 0)) return;
 
     setIsEstimatingPrice(true);
-    estimateItemPrice({
+    const done = estimateItemPrice({
       itemName: trimmedName,
     })
       .catch(console.error)
-      .finally(() => setIsEstimatingPrice(false));
+      .finally(() => {
+        inFlight.current = null;
+        setIsEstimatingPrice(false);
+      });
+    inFlight.current = { name: trimmedName.toLowerCase(), done };
   }, [itemName, priceEstimate, itemVariants]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markUserTypedPrice = () => {
@@ -61,7 +66,12 @@ export function useItemPriceEstimation({
     userHasTypedPrice.current = false;
   };
 
+  /** The estimate still running for this name, if any */
+  const pendingEstimate = (name: string) =>
+    inFlight.current?.name === name.trim().toLowerCase() ? inFlight.current.done : undefined;
+
   return {
+    pendingEstimate,
     priceEstimate,
     isEstimatingPrice,
     markUserTypedPrice,

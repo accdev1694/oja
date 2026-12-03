@@ -32,6 +32,7 @@ import { useHint } from "@/hooks/useHint";
 import { useHintSequence } from "@/hooks/useHintSequence";
 import { useMultiSelect } from "@/hooks/useMultiSelect";
 import { useListPriceRefresh } from "@/hooks/useListPriceRefresh";
+import { storeSwitchMessage } from "@/lib/list/storeSwitchMessage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { styles } from "@/components/lists/detail/styles";
@@ -155,9 +156,13 @@ export default function ListDetailScreen() {
   }, [id, updateListName]);
 
   const handleSelectStore = useCallback(async (storeId: string) => {
-    try { await setStore({ id, normalizedStoreId: storeId }); haptic("success"); }
+    try {
+      const { storeName, repriced } = await setStore({ id, normalizedStoreId: storeId });
+      haptic("success");
+      handleShowFlash({ id: `store-switch-${Date.now()}`, ...storeSwitchMessage(storeName, repriced) });
+    }
     catch (error) { console.error("Failed to set store:", error); alert("Error", "Failed to set store"); }
-  }, [setStore, id, alert]);
+  }, [setStore, id, alert, handleShowFlash]);
 
   const handleSaveBudget = useCallback(async (newBudget: number | undefined) => {
     try { await updateListName({ id, budget: newBudget }); haptic("success"); }

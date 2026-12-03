@@ -212,7 +212,7 @@ export const addAndSeedPantry = mutation({
     size: v.optional(v.string()),
     unit: v.optional(v.string()),
     estimatedPrice: v.optional(v.number()),
-    priceSource: v.optional(v.literal("manual")),
+    priceSource: v.optional(v.union(v.literal("personal"), v.literal("crowdsourced"), v.literal("ai"), v.literal("manual"))),
     force: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ status: string; itemId?: Id<"listItems">; existingItemId?: Id<"listItems">; [key: string]: unknown }> => {
