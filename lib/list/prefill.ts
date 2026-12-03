@@ -1,5 +1,6 @@
 /** Size/price fields of the add-items bar: what a suggestion filled vs what the user typed. */
 import type { ItemSuggestion } from "@/hooks/useItemSuggestions";
+import { levenshteinDistance } from "@/convex/lib/fuzzyMatch";
 
 export interface PrefillState {
   suggestion: ItemSuggestion | null;
@@ -19,6 +20,23 @@ export function typeSize(state: PrefillState, size: string): PrefillState {
 
 export function typePrice(state: PrefillState, price: string): PrefillState {
   return { ...state, price, priceTyped: price !== "" };
+}
+
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * True when every typed word appears in the name (as a prefix, plural or one
+ * typo), so "milk" covers "Whole Milk" but "oat milk" does not cover "Porridge Oats".
+ */
+export function coversTerm(term: string, name: string): boolean {
+  const nameWords = words(name);
+  return words(term).every((typed) =>
+    nameWords.some(
+      (word) =>
+        word.startsWith(typed) || typed === `${word}s` ||
+        (typed.length >= 4 && levenshteinDistance(typed, word) <= 1)
+    )
+  );
 }
 
 /** The user tapped a suggestion: its values replace everything. */

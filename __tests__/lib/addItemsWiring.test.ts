@@ -1,4 +1,4 @@
-import { EMPTY_PREFILL, autoFill, clearPrefill, pickSuggestion, typePrice } from "../../lib/list/prefill";
+import { EMPTY_PREFILL, autoFill, coversTerm, clearPrefill, pickSuggestion, typePrice } from "../../lib/list/prefill";
 import { addedItemId } from "../../lib/list/addedItem";
 import { mergeSeedItems, type SeedItem } from "../../convex/ai/pantry";
 import { estimateItemPrice } from "../../convex/ai/pricing";
@@ -79,4 +79,19 @@ describe("getDaysUntilTrialEnd", () => {
     expect(getDaysUntilTrialEnd(Date.now() - 5 * DAY)).toBeLessThan(0);
     expect(getDaysUntilTrialEnd(undefined)).toBeNull();
   });
+});
+
+describe("coversTerm", () => {
+  it.each([
+    ["milk", "Whole Milk"],
+    ["chiken", "Chicken Breast"],
+    ["egg", "Free Range Eggs"],
+    ["semi skimmed", "Semi-Skimmed Milk"],
+  ])("lets %s fill from %s", (term, name) => expect(coversTerm(term, name)).toBe(true));
+
+  it.each([
+    ["oat milk", "Wholegrain Porridge Oats"],
+    ["oat milk", "Whole Milk"],
+    ["salmon fillets", "Chicken Fillets"],
+  ])("does not let %s fill from %s", (term, name) => expect(coversTerm(term, name)).toBe(false));
 });
