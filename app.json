@@ -10,12 +10,20 @@
     "newArchEnabled": true,
     "scheme": "oja",
     "android": {
-      "package": "com.oja.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0D1528"
       },
-      "enableProguardInReleaseBuilds": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.oja.app",
+      "permissions": [
+        "CAMERA",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED",
+        "RECORD_AUDIO",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ]
     },
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -31,22 +39,6 @@
         "NSSpeechRecognitionUsageDescription": "Oja uses speech recognition for the voice assistant",
         "NSMicrophoneUsageDescription": "Oja needs microphone access for the voice assistant"
       }
-    },
-    "android": {
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0D1528"
-      },
-      "edgeToEdgeEnabled": true,
-      "package": "com.oja.app",
-      "permissions": [
-        "CAMERA",
-        "VIBRATE",
-        "RECEIVE_BOOT_COMPLETED",
-        "RECORD_AUDIO",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA"
-      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -82,7 +74,9 @@
           "enableGooglePay": true
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
