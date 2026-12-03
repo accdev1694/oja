@@ -56,7 +56,7 @@ export function getCancelText(kind: SubscriptionKind): CancelText {
     title: "Cancel Subscription?",
     body: "You keep Premium until the end of your billing period, then go back to 2 lists and 30 pantry items. Your scan rewards tier will be kept.",
     keep: "Keep Subscription",
-    confirm: "Cancel",
+    confirm: "Cancel plan",
     doneTitle: "Subscription Cancelled",
     doneBody: "You won't be billed again. Paid access continues until the end of your billing period.",
   };
