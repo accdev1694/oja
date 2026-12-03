@@ -51,7 +51,7 @@ test.describe("15. Navigation & UI", () => {
         () =>
           document.body.innerText.includes("Needs Restocking") ||
           document.body.innerText.includes("All Items") ||
-          document.body.innerText.includes("My Stock"),
+          document.body.innerText.includes("Pantry"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -59,7 +59,7 @@ test.describe("15. Navigation & UI", () => {
     // Stock screen content
     const hasStock = await page
       .getByText("Needs Restocking", { exact: true })
-      .or(page.getByText("My Stock", { exact: false }))
+      .or(page.getByText("Pantry", { exact: false }))
       .or(page.getByText("All Items", { exact: true }))
       .first()
       .isVisible()
@@ -97,7 +97,7 @@ test.describe("15. Navigation & UI", () => {
     await page
       .waitForFunction(
         () =>
-          document.body.innerText.includes("Hey,") ||
+          document.body.innerText.includes("My Profile") ||
           document.body.innerText.includes("Profile"),
         { timeout: 15_000 }
       )
@@ -105,7 +105,7 @@ test.describe("15. Navigation & UI", () => {
 
     // Profile tab content
     await expect(
-      page.getByText("Hey,", { exact: false }).first()
+      page.getByText("My Profile", { exact: false }).first()
     ).toBeVisible();
   });
 
@@ -128,7 +128,7 @@ test.describe("15. Navigation & UI", () => {
       page.getByText("Lists", { exact: true }).last()
     ).toBeVisible();
     await expect(
-      page.getByText("Stock", { exact: true }).last()
+      page.getByText("Pantry", { exact: true }).last()
     ).toBeVisible();
     await expect(
       page.getByText("Scan", { exact: true }).last()
@@ -156,7 +156,7 @@ test.describe("15. Navigation & UI", () => {
       page.getByText("Lists", { exact: true }).last()
     ).toBeVisible();
     await expect(
-      page.getByText("Stock", { exact: true }).last()
+      page.getByText("Pantry", { exact: true }).last()
     ).toBeVisible();
     await expect(
       page.getByText("Profile", { exact: true }).last()
@@ -170,7 +170,7 @@ test.describe("15. Navigation & UI", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -179,7 +179,7 @@ test.describe("15. Navigation & UI", () => {
       page.getByText("Lists", { exact: true }).last()
     ).toBeVisible();
     await expect(
-      page.getByText("Stock", { exact: true }).last()
+      page.getByText("Pantry", { exact: true }).last()
     ).toBeVisible();
     await expect(
       page.getByText("Profile", { exact: true }).last()
@@ -487,7 +487,7 @@ test.describe("15. Navigation & UI", () => {
     await page.goto("/profile");
     await waitForConvex(page, 2000);
     await expect(
-      page.getByText("Hey,", { exact: false }).first()
+      page.getByText("My Profile", { exact: false }).first()
     ).toBeVisible({ timeout: 10_000 });
 
     // Go back to Lists
@@ -522,7 +522,7 @@ test.describe("15. Navigation & UI", () => {
 
     // Should show profile content
     const onProfile = await page
-      .getByText("Hey,", { exact: false })
+      .getByText("My Profile", { exact: false })
       .first()
       .isVisible()
       .catch(() => false);
@@ -572,7 +572,7 @@ test.describe("15. Navigation & UI", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);

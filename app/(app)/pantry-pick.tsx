@@ -57,7 +57,7 @@ export default function PantryPickScreen() {
       <GlassScreen edges={["top"]}>
         <PantryPickHeader />
         <View style={styles.loading}>
-          <Text style={styles.loadingText}>Loading stock...</Text>
+          <Text style={styles.loadingText}>Loading pantry...</Text>
         </View>
       </GlassScreen>
     );
@@ -69,8 +69,8 @@ export default function PantryPickScreen() {
         <PantryPickHeader />
         <View style={styles.loading}>
           <MaterialCommunityIcons name="package-variant" size={48} color={colors.text.tertiary} />
-          <Text style={styles.emptyText}>Your stock is empty</Text>
-          <Text style={styles.emptySubtext}>Add items to your stock first</Text>
+          <Text style={styles.emptyText}>Your pantry is empty</Text>
+          <Text style={styles.emptySubtext}>Add items to your pantry first</Text>
         </View>
       </GlassScreen>
     );

@@ -1,3 +1,4 @@
+import { getTrialDaysLeft } from "../stripe/trialDays";
 import { v } from "convex/values";
 import { mutation, internalMutation } from "../_generated/server";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
@@ -196,7 +197,7 @@ export const completeOnboarding = mutation({
         updatedAt: now,
       });
 
-      const trialDays = Math.ceil((trialEndsAt - now) / (24 * 60 * 60 * 1000));
+      const trialDays = getTrialDaysLeft(trialEndsAt, now);
 
       await ctx.db.insert("notifications", {
         userId: user._id,
@@ -225,7 +226,7 @@ export const completeOnboarding = mutation({
           updatedAt: now,
         });
 
-        const remainingDays = Math.ceil((originalTrialEnd - now) / (24 * 60 * 60 * 1000));
+        const remainingDays = getTrialDaysLeft(originalTrialEnd, now);
 
         await ctx.db.insert("notifications", {
           userId: user._id,

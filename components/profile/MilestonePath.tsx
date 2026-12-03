@@ -26,7 +26,7 @@ export function MilestonePath({
   if (isAdmin) return null;
 
   const milestones = [
-    { icon: "package-variant" as const, text: "Add items to your stock", done: (pantryItems?.length ?? 0) > 0 },
+    { icon: "package-variant" as const, text: "Add items to your pantry", done: (pantryItems?.length ?? 0) > 0 },
     { icon: "clipboard-list-outline" as const, text: "Create your first list", done: (allLists?.length ?? 0) > 0 },
     { icon: "camera" as const, text: "Scan a receipt", done: (receipts?.filter((r: Doc<"receipts">) => r.processingStatus === "completed").length ?? 0) > 0 },
     { icon: "trophy-outline" as const, text: "Earn your first points", done: (pointsBalance?.totalPoints ?? 0) > 0 },
@@ -40,7 +40,7 @@ export function MilestonePath({
         <GlassCard variant="standard" style={styles.milestonePath}>
           <Text style={styles.milestoneTitle}>Your journey starts here</Text>
           <Text style={styles.milestoneSubtitle}>
-            Most shoppers save £30+ in their first month. Here&apos;s how to get there:
+            Here&apos;s how to get the most out of Oja:
           </Text>
           <View style={styles.milestoneSteps}>
             {milestones.map((step) => (

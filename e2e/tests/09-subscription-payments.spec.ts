@@ -96,44 +96,33 @@ test.describe("9. Subscription & Payments", () => {
   }) => {
     await gotoSubscription(page);
 
-    // Current plan card: "Premium Monthly" or "Free" with status
-    const hasPlanName = await page
-      .getByText("Premium Monthly", { exact: true })
-      .or(page.getByText("Premium Annual", { exact: true }))
-      .or(page.getByText("Free", { exact: true }))
-      .first()
-      .isVisible()
-      .catch(() => false);
-    expect(hasPlanName).toBeTruthy();
-
-    // Status: "Trial Active", "Active", "Expired", "Cancelled"
-    const hasStatus = await page
-      .getByText("Trial Active", { exact: true })
-      .or(page.getByText("Active", { exact: true }))
-      .or(page.getByText("Expired", { exact: true }))
-      .or(page.getByText("Cancelled", { exact: true }))
-      .first()
-      .isVisible()
-      .catch(() => false);
-    expect(hasStatus).toBeTruthy();
+    // The E2E user is on the free trial: nothing has been bought
+    await expect(page.getByText("Free Trial", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Nothing has been bought", { exact: false })
+    ).toBeVisible();
   });
 
-  test("9.5 TC-SUBS-002 — current plan card shows renewal date", async ({
+  test("9.5 TC-SUBS-002 — current plan card shows trial end date", async ({
     page,
   }) => {
     await gotoSubscription(page);
 
-    // "Renews DD/MM/YYYY" or similar date text
-    const hasRenews = await page
-      .getByText("Renews", { exact: false })
-      .isVisible()
-      .catch(() => false);
-    const hasEnds = await page
-      .getByText("Ends", { exact: false })
-      .isVisible()
-      .catch(() => false);
-    // Either renews or ends date should be present for active/trial plans
-    expect(hasRenews || hasEnds).toBeTruthy();
+    await expect(page.getByText("Trial ends", { exact: false })).toBeVisible();
+  });
+
+  test("9.5b TC-SUBS-010 — free trial can be ended, with an honest confirm", async ({
+    page,
+  }) => {
+    await gotoSubscription(page);
+
+    // Open the dialog only: ending the shared E2E user's trial is destructive
+    await clickPressable(page, "End trial", { exact: true });
+    await expect(page.getByText("End Free Trial?", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Premium stops straight away", { exact: false })
+    ).toBeVisible();
+    await clickPressable(page, "Keep Trial", { exact: true });
   });
 
   // ── 9.4 Scan Rewards Card ─────────────────────────────────
@@ -287,15 +276,15 @@ test.describe("9. Subscription & Payments", () => {
 
   // ── 9.6 Plan Options ──────────────────────────────────────
 
-  test("9.15 TC-SUBS-005 — change plan section with monthly and annual options", async ({
+  test("9.15 TC-SUBS-005 — choose a plan section with monthly and annual options", async ({
     page,
   }) => {
     await gotoSubscription(page);
     await scrollDown(page, 2);
 
-    // "Change Plan" header
+    // "Choose a Plan" header
     await expect(
-      page.getByText("Change Plan", { exact: true })
+      page.getByText("Choose a Plan", { exact: true })
     ).toBeVisible();
 
     // Monthly option: "Premium Monthly" with "£2.99/month"
@@ -362,15 +351,15 @@ test.describe("9. Subscription & Payments", () => {
     expect(hasSave || hasEarly).toBeTruthy();
   });
 
-  test("9.19 TC-SUBS-006 — Switch Plan buttons visible", async ({ page }) => {
+  test("9.19 TC-SUBS-006 — Subscribe buttons visible", async ({ page }) => {
     await gotoSubscription(page);
     await scrollDown(page, 2);
 
-    // "Switch Plan" buttons for monthly and annual
-    const switchBtns = await page
-      .getByText("Switch Plan", { exact: true })
+    // "Subscribe" buttons for monthly and annual
+    const subscribeBtns = await page
+      .getByText("Subscribe", { exact: true })
       .count();
-    expect(switchBtns).toBeGreaterThanOrEqual(1);
+    expect(subscribeBtns).toBeGreaterThanOrEqual(1);
   });
 
   // ── 9.7 Screen Integrity ──────────────────────────────────
@@ -401,7 +390,7 @@ test.describe("9. Subscription & Payments", () => {
 
     // Should be back on profile or previous screen
     const onProfile = await page
-      .getByText("Hey,", { exact: false })
+      .getByText("My Profile", { exact: false })
       .first()
       .isVisible()
       .catch(() => false);
@@ -411,61 +400,5 @@ test.describe("9. Subscription & Payments", () => {
       .isVisible()
       .catch(() => false);
     expect(onProfile || onLists).toBeTruthy();
-  });
-
-  // ── 9.8 Skipped Tests (Backend / Stripe Integration) ──────
-
-  test("9.22 TC-SUBS-001 — view free plan features (requires no subscription)", async () => {
-    test.skip(true, "Requires user with no subscription — E2E user has trial");
-  });
-
-  test("9.23 TC-SUBS-003 — expired subscription banner (requires expired trial)", async () => {
-    test.skip(true, "Requires expired trial state — cannot manipulate in E2E");
-  });
-
-  test("9.24 TC-SUBS-004 — cancelled subscription banner", async () => {
-    test.skip(
-      true,
-      "Requires cancelled subscription state — cannot manipulate in E2E"
-    );
-  });
-
-  test("9.25 TC-SUBS-006 — Stripe checkout flow (requires Stripe)", async () => {
-    test.skip(true, "Stripe checkout requires real payment integration");
-  });
-
-  test("9.26 TC-SUBS-007 — Stripe webhook activates premium (backend only)", async () => {
-    test.skip(true, "Backend mutation test — covered by unit tests");
-  });
-
-  test("9.27 TC-SUBS-008 — Stripe checkout cancelled (requires Stripe)", async () => {
-    test.skip(true, "Stripe cancellation flow requires external browser");
-  });
-
-  test("9.28 TC-SUBS-009 — manage subscription via Stripe portal", async () => {
-    test.skip(true, "Stripe portal requires active paid subscription");
-  });
-
-  test("9.29 TC-SUBS-010 — cancel subscription flow", async () => {
-    test.skip(
-      true,
-      "Cancellation is destructive and requires active paid subscription"
-    );
-  });
-
-  test("9.30 TC-SUBS-011 — trial auto-starts on onboarding (backend only)", async () => {
-    test.skip(true, "Backend mutation test — covered by unit tests");
-  });
-
-  test("9.31 TC-SUBS-012 — trial expiry reverts to free (cron job)", async () => {
-    test.skip(true, "Cron job test — cannot trigger from E2E");
-  });
-
-  test("9.32 TC-SUBS-013 — admin bypass as premium_annual (backend only)", async () => {
-    test.skip(true, "Backend query test — covered by unit tests");
-  });
-
-  test("9.33 TC-SUBS-014 — duplicate trial prevention (backend only)", async () => {
-    test.skip(true, "Backend mutation test — covered by unit tests");
   });
 });

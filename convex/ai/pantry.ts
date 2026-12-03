@@ -9,9 +9,9 @@ import {
   enforceGeminiQuota,
   GeminiQuotaExhaustedError,
 } from "./shared";
-import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
-import { AI_CATEGORY_PROMPT } from "../lib/categoryNormalizer";
+import { parseJsonArray, runJsonBatches, trackBatchUsage } from "./batches";
+import { buildSeedPrompt, planSeedBatches, SeedBatch } from "./seedPrompts";
 import { getCuisineFoods } from "../lib/cuisineFoods";
 
 export interface SeedItem {
@@ -20,6 +20,7 @@ export interface SeedItem {
   stockLevel: "stocked" | "low" | "out";
   source?: "local" | "cultural";
   estimatedPrice?: number;
+  priceSource?: "ai_estimate" | "crowdsourced" | "default_estimate";
   hasVariants?: boolean;
   defaultSize?: string;
   defaultUnit?: string;
@@ -46,6 +47,29 @@ function deduplicateItems(items: SeedItem[]): SeedItem[] {
     seen.add(key);
     return true;
   });
+}
+
+// Curated staples that survive even a full AI generation
+const MIN_CURATED_ITEMS = 50;
+// Matches the onboarding cap in pantryItems.bulkCreate
+const MAX_SEED_ITEMS = 250;
+
+/** Every successful (paid) AI item is kept; curated then popular items fill the rest. */
+export function mergeSeedItems(
+  curated: SeedItem[],
+  ai: SeedItem[],
+  popular: SeedItem[],
+  target: number
+): SeedItem[] {
+  const all = deduplicateItems([...curated, ...ai, ...popular]);
+  const paid = new Set(ai);
+  const paidCount = all.filter((item) => paid.has(item)).length;
+  const total = Math.min(
+    MAX_SEED_ITEMS,
+    Math.max(target, paidCount + Math.min(curated.length, MIN_CURATED_ITEMS))
+  );
+  let room = total - paidCount;
+  return all.filter((item) => paid.has(item) || room-- > 0).slice(0, MAX_SEED_ITEMS);
 }
 
 export const generateHybridSeedItems = action({
@@ -112,9 +136,10 @@ export const generateHybridSeedItems = action({
           return {
             name: variant.name,
             category: variant.category,
-            stockLevel: "low" as const,
+            stockLevel: "stocked" as const,
             source: "local" as const,
             estimatedPrice: crowdPrice?.price ?? variant.estimatedPrice,
+            priceSource: crowdPrice ? ("crowdsourced" as const) : ("ai_estimate" as const),
             hasVariants: true,
             defaultSize: variant.size,
             defaultUnit: variant.unit,
@@ -163,93 +188,66 @@ export const generateHybridSeedItems = action({
       return deduplicateItems([...cuisineFallback, ...globalItems]).slice(0, totalItems);
     }
 
-    let prompt: string;
-    if (isFullGeneration) {
-      const localItems = Math.floor(totalItems * 0.6);
-      const culturalItems = totalItems - localItems;
-      const itemsPerCuisine = Math.floor(culturalItems / safeCuisines.length);
-      const cuisineBreakdown = safeCuisines.map((c) => `   - ${itemsPerCuisine} items for ${c} cuisine`).join("\n");
+    const batches = isFullGeneration
+      ? planSeedBatches(totalItems, safeCuisines)
+      : planSeedBatches(itemCount, safeCuisines, 0);
+    const avoid = globalItems.slice(0, 50).map((i) => i.name);
 
-      prompt = `Generate a realistic stock starter list for a household in ${safeCountry} with cuisines: ${cuisineList}.
-TASK: Generate exactly ${totalItems} household stock items in JSON format:
-1. ${localItems} local staples (milk, bread, paper goods, etc.)
-2. ${culturalItems} items for:
-${cuisineBreakdown}
-
-CATEGORIES: ${AI_CATEGORY_PROMPT}
-
-Return ONLY a JSON array of items. Each item MUST include these fields:
-name, category, stockLevel, source, estimatedPrice, hasVariants, defaultSize, defaultUnit.
-The "source" field is REQUIRED and MUST be exactly "local" for local staples and exactly "cultural" for items from the selected cuisines (${cuisineList}).`;
-    } else {
-      prompt = `Generate exactly ${remainingSlots} additional household stock items for ${safeCountry} / ${cuisineList}.
-Prioritise ingredients specific to these cuisines: ${cuisineList}.
-DO NOT duplicate: ${globalItems.slice(0, 50).map(i => i.name).join(", ")}.
-Return ONLY a JSON array. Each item MUST include a "source" field set to "local" for staples and "cultural" for cuisine-specific items.`;
-    }
-
-    function parseSeedResponse(responseText: string): SeedItem[] {
-      const cleaned = stripCodeBlocks(responseText);
-      const parsed = JSON.parse(cleaned);
-      // M4 fix: Validate parsed response is an array of objects with required fields
-      if (!Array.isArray(parsed)) {
-        console.warn("[parseSeedResponse] AI response is not an array");
-        return [];
-      }
-      const items = parsed as Record<string, unknown>[];
-      return items
-        .filter((item): item is SeedItem & Record<string, unknown> =>
-          typeof item.name === "string" && typeof item.category === "string" && item.name.length > 0
-        )
-        .filter((item) => !existingNames.has(item.name.toLowerCase().trim()))
+    function parseSeedResponse(responseText: string, batch: SeedBatch): SeedItem[] {
+      return parseJsonArray(stripCodeBlocks(responseText))
+        .filter((item) => typeof item.name === "string" && item.name.length > 0 && typeof item.category === "string")
+        .filter((item) => !existingNames.has(String(item.name).toLowerCase().trim()))
         .map((item) => {
           const size = typeof item.defaultSize === "string" ? item.defaultSize : undefined;
           const unit = typeof item.defaultUnit === "string" ? item.defaultUnit : undefined;
-          const cleanedItem = cleanItemForStorage(item.name, size, unit);
+          const cleanedItem = cleanItemForStorage(String(item.name), size, unit);
+          const price = typeof item.estimatedPrice === "number" && item.estimatedPrice > 0 ? item.estimatedPrice : undefined;
           return {
-            ...item,
             name: cleanedItem.name,
+            category: String(item.category),
             defaultSize: cleanedItem.size,
             defaultUnit: cleanedItem.unit,
-            stockLevel: "low" as const,
-            source: item.source === "cultural" ? "cultural" as const : "local" as const,
+            estimatedPrice: price,
+            priceSource: price === undefined ? undefined : ("ai_estimate" as const),
+            hasVariants: item.hasVariants === true,
+            stockLevel: "stocked" as const,
+            source: batch.source,
           };
         })
-        .slice(0, itemCount);
+        .slice(0, batch.count);
     }
+
+    const operation = isFullGeneration ? "generateHybridSeedItems" : "generateHybridSeedItems-gap";
+    const { items: aiItems, metrics } = await runJsonBatches(
+      batches,
+      (batch) => {
+        const prompt = buildSeedPrompt(batch, safeCountry, avoid);
+        const options = { temperature: 0.8, maxTokens: 8000, json: true };
+        const parse = async (generate: typeof geminiGenerateInstrumented) => {
+          const { result, metrics } = await generate(prompt, options);
+          return { result: parseSeedResponse(result, batch), metrics };
+        };
+        return withAIFallbackInstrumented(
+          operation,
+          () => parse(geminiGenerateInstrumented),
+          () => parse(openaiGenerateInstrumented)
+        );
+      },
+      3
+    );
 
     try {
-      const { result: aiItems, metrics: aiMetrics } = await withAIFallbackInstrumented(
-        isFullGeneration ? "generateHybridSeedItems" : "generateHybridSeedItems-gap",
-        async () => {
-          const { result, metrics } = await geminiGenerateInstrumented(prompt, { temperature: 0.8, maxTokens: 16000 });
-          return { result: parseSeedResponse(result), metrics };
-        },
-        async () => {
-          const { result, metrics } = await openaiGenerateInstrumented(prompt, { temperature: 0.8, maxTokens: 16000 });
-          return { result: parseSeedResponse(result), metrics };
-        }
-      );
-
-      // Track AI usage
-      await ctx.runMutation(api.aiUsage.trackAICall, {
-        feature: "pantry_seed",
-        provider: aiMetrics.provider,
-        inputTokens: aiMetrics.inputTokens,
-        outputTokens: aiMetrics.outputTokens,
-        estimatedCostUsd: aiMetrics.estimatedCostUsd,
-        isVision: false,
-        isFallback: aiMetrics.isFallback,
-      });
-      // Supplement with cuisine-specific items. Order matters: cuisineFallback
-      // goes FIRST so the final slice(totalItems) preserves cultural content
-      // even when globalItems + aiItems would otherwise saturate the budget.
-      return deduplicateItems([...cuisineFallback, ...aiItems, ...globalItems]).slice(0, totalItems);
-    } catch (error) {
-      console.error("AI generation failed:", error);
-      try { await ctx.runMutation(api.aiUsage.trackAICallError, { feature: "pantry_seed" }); } catch (trackErr) { console.error("[pantry seed] Failed to track AI error:", trackErr); }
-      return deduplicateItems([...cuisineFallback, ...globalItems]).slice(0, totalItems);
+      if (metrics.length > 0) {
+        await trackBatchUsage(ctx, "pantry_seed", metrics);
+      } else {
+        await ctx.runMutation(api.aiUsage.trackAICallError, { feature: "pantry_seed" });
+      }
+    } catch (trackErr) {
+      console.error("[pantry seed] Failed to track AI usage:", trackErr);
     }
+
+    // Order matters: cuisineFallback goes first, but never at the cost of AI items
+    return mergeSeedItems(cuisineFallback, aiItems, globalItems, totalItems);
   },
 });
 
@@ -258,9 +256,10 @@ export function getFallbackItems(_country: string, cuisines: string[]): SeedItem
   return cuisineItems.map((item) => ({
     name: item.name,
     category: item.category,
-    stockLevel: "low" as const,
+    stockLevel: "stocked" as const,
     source: item.source,
     estimatedPrice: item.estimatedPrice,
+    priceSource: item.estimatedPrice === undefined ? undefined : ("default_estimate" as const),
     hasVariants: item.hasVariants,
     defaultSize: item.defaultSize,
     defaultUnit: item.defaultUnit,

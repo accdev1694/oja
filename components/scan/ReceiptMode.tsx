@@ -37,9 +37,12 @@ export function ReceiptMode({ receipts, isScanning, onSelectReceipt, onScanPress
 
   if (!hasReceipts && receipts !== undefined && !isScanning) {
     return (
-      <View style={styles.emptyContainer}>
+      <ScrollView
+        contentContainerStyle={[styles.emptyContainer, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + spacing.xl }]}
+        showsVerticalScrollIndicator={false}
+      >
         <NoReceipts onAction={onScanPress} />
-      </View>
+      </ScrollView>
     );
   }
 
@@ -111,7 +114,7 @@ export function ReceiptMode({ receipts, isScanning, onSelectReceipt, onScanPress
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { flex: 1 },
-  emptyContainer: { flex: 1, justifyContent: "center", padding: spacing.xl },
+  emptyContainer: { flexGrow: 1, justifyContent: "center", padding: spacing.xl },
   header: { padding: spacing.lg },
   title: { ...typography.headlineSmall, color: colors.text.primary, fontWeight: "700" },
   subtitle: { ...typography.bodySmall, color: colors.text.tertiary, marginTop: 4 },

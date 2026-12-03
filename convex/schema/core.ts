@@ -118,7 +118,7 @@ export const coreTables = {
 
     // Price tracking
     lastPrice: v.optional(v.number()),
-    priceSource: v.optional(v.string()), // "ai_estimate" | "receipt" | "user"
+    priceSource: v.optional(v.string()), // see lib/priceSource listSourceFromPantry
     lastStoreName: v.optional(v.string()), // Store name from last receipt price
     preferredVariant: v.optional(v.string()), // e.g. "Whole Milk 2 Pints"
 

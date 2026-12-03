@@ -3,6 +3,8 @@
  * Pure utility functions with no component dependencies.
  */
 
+import { hasQualifierConflict } from "../../convex/lib/itemQualifiers";
+
 /**
  * Normalize a string for comparison
  */
@@ -37,6 +39,7 @@ export function areItemsSimilar(name1: string, name2: string): boolean {
   const norm2 = normalizeForComparison(name2);
 
   if (norm1 === norm2) return true;
+  if (hasQualifierConflict(name1, name2)) return false;
   if (norm1.includes(norm2) || norm2.includes(norm1)) return true;
 
   const words1 = norm1.split(/\s+/).filter((w) => w.length > 2);

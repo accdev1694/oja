@@ -8,6 +8,7 @@ import {
 import { canCreateList } from "../lib/featureGating";
 import { normalizeStoreName } from "../lib/storeNormalizer";
 import { toGroceryTitleCase } from "../lib/titleCase";
+import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { resolveVariantWithPrice } from "../lib/priceResolver";
@@ -157,8 +158,8 @@ export const createFromTemplate = mutation({
       try {
         const storeId = sourceList.normalizedStoreId || sourceList.storeName || "";
         const variantResult = await resolveVariantWithPrice(ctx, item.name, storeId, user._id);
-        if (variantResult) {
-          price = variantResult.price ?? undefined;
+        if (variantResult && variantResult.price !== null) {
+          price = variantResult.price;
           source = variantResult.priceSource;
           confidence = variantResult.confidence;
         }
@@ -170,6 +171,13 @@ export const createFromTemplate = mutation({
       // (e.g. size="250" + unit="g" from an older list), so we run them
       // through the parser before writing the child list. Rule #13.
       const cleanedTemplateItem = cleanItemForStorage(item.name, item.size, item.unit);
+      // Zero-blank-price, and never leave an unlabelled price looking real
+      if (price === undefined) {
+        price = getEmergencyPriceEstimate(item.name, item.category).price;
+        source = "ai";
+        confidence = 0.3;
+      }
+      source = source ?? (item.priceOverride ? "manual" : "ai");
       await ctx.db.insert("listItems", {
         listId: newListId,
         userId: user._id,

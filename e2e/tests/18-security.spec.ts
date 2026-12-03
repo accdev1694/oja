@@ -136,7 +136,7 @@ test.describe("18. Security Testing", () => {
 
     // Should NOT see profile content
     const hasProfileContent = await page
-      .getByText("Hey,", { exact: false })
+      .getByText("My Profile", { exact: false })
       .isVisible({ timeout: 2000 })
       .catch(() => false);
     expect(hasProfileContent).toBeFalsy();
@@ -544,7 +544,7 @@ test.describe("18. Security Testing", () => {
     const routes = [
       { path: "/", marker: "active lists" },
       { path: "/stock", marker: "Needs Restocking" },
-      { path: "/profile", marker: "Hey," },
+      { path: "/profile", marker: "My Profile" },
       { path: "/scan", marker: "Receipt" },
     ];
 
@@ -595,7 +595,7 @@ test.describe("18. Security Testing", () => {
     await page.goto("/profile");
     await waitForConvex(page, 3000);
     await page
-      .waitForFunction(() => document.body.innerText.includes("Hey,"), {
+      .waitForFunction(() => document.body.innerText.includes("My Profile"), {
         timeout: 15_000,
       })
       .catch(() => null);

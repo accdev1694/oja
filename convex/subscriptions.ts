@@ -7,6 +7,7 @@ import {
   effectiveStatus,
   isEffectivelyPremium,
 } from "./lib/featureGating";
+import { getTrialDaysLeft } from "./stripe/trialDays";
 import { normalizeEmailForTombstone } from "./lib/emailNormalizer";
 
 async function requireUser(ctx: MutationCtx) {
@@ -131,7 +132,7 @@ export const startFreeTrial = mutation({
       updatedAt: now,
     });
 
-    const trialDays = Math.ceil((trialEndsAt! - now) / (24 * 60 * 60 * 1000));
+    const trialDays = getTrialDaysLeft(trialEndsAt!, now);
 
     await ctx.db.insert("notifications", {
       userId: user._id,
@@ -237,8 +238,8 @@ export const getPlans = query({
         period: null,
         features: [
           "All features included",
-          "3 shopping lists",
-          "50 pantry items",
+          `${getFreeFeatures().maxLists} shopping lists`,
+          `${getFreeFeatures().maxPantryItems} pantry items`,
           "Receipt scanning",
           "Price history & insights",
           "Partner mode",

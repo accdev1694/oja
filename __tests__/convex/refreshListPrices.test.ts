@@ -13,6 +13,8 @@ import { refreshListPrices } from "../../convex/listItems/pricing";
 // ─────────────────────────────────────────────────────────────────────────────
 
 jest.mock("../../convex/_generated/server", () => ({
+  internalQuery: (args: { handler: unknown }) => args.handler,
+  internalMutation: (args: { handler: unknown }) => args.handler,
   mutation: (args: { handler: unknown }) => args.handler,
   query: (args: { handler: unknown }) => args.handler,
 }));

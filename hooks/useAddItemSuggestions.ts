@@ -4,21 +4,21 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { haptic } from "@/lib/haptics/safeHaptics";
 import type { ListItem } from "@/components/list/ShoppingListItem";
+import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
 
 interface UseAddItemSuggestionsOptions {
   listId: Id<"shoppingLists">;
-  listUserId?: Id<"users">;
   existingItems: ListItem[] | undefined;
   alert: (title: string, message: string) => void;
 }
 
 export function useAddItemSuggestions({
   listId,
-  listUserId,
   existingItems,
   alert,
 }: UseAddItemSuggestionsOptions) {
   const addItem = useMutation(api.listItems.create);
+  const refinePrice = useRefineListItemPrice();
   const generateSuggestions = useAction(api.ai.generateListSuggestions);
   const estimateItemPrice = useAction(api.ai.estimateItemPrice);
 
@@ -74,28 +74,28 @@ export function useAddItemSuggestions({
     try {
       let price: number | undefined;
       try {
-        if (listUserId) {
-          const estimate = await estimateItemPrice({ itemName: suggestionName, userId: listUserId as Id<"users"> });
-          price = estimate?.estimatedPrice;
-        }
+        const estimate = await estimateItemPrice({ itemName: suggestionName });
+        price = estimate?.estimatedPrice;
       } catch {
         // Price estimation failed -- add without price rather than blocking
       }
 
-      await addItem({
+      const result = await addItem({
         listId,
         name: suggestionName,
         quantity: 1,
         estimatedPrice: price,
         force: true,
       });
+      // Already AI-priced above; only refine when that failed
+      if (price === undefined) refinePrice(result);
       haptic("success");
     } catch (error) {
       console.error("Failed to add suggestion:", error);
       setSuggestions((prev) => [...prev, suggestionName]);
       alert("Error", "Failed to add item");
     }
-  }, [listId, listUserId, addItem, estimateItemPrice, alert]);
+  }, [listId, addItem, estimateItemPrice, refinePrice, alert]);
 
   const handleDismissSuggestion = useCallback((suggestionName: string) => {
     haptic("light");

@@ -12,6 +12,7 @@ import { calculateSimilarity } from "../lib/fuzzyMatch";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { normalizeCategory } from "../lib/categoryNormalizer";
+import { pantrySourceFromListItem } from "../lib/priceSource";
 import { Id } from "../_generated/dataModel";
 import { api } from "../_generated/api";
 
@@ -140,19 +141,22 @@ export const restockFromCheckedItems = mutation({
       .withIndex("by_list", (q) => q.eq("listId", args.listId))
       .collect();
 
-    const pantryUpdates = new Map<Id<"pantryItems">, { price: number | undefined }>();
+    const pantryUpdates = new Map<
+      Id<"pantryItems">,
+      { price: number | undefined; source: ReturnType<typeof pantrySourceFromListItem> }
+    >();
     for (const item of items) {
       if (!item.isChecked || !item.pantryItemId) continue;
       const price = item.actualPrice || item.estimatedPrice;
       const existing = pantryUpdates.get(item.pantryItemId);
       if (!existing || (price !== undefined && (existing.price === undefined || price > existing.price))) {
-        pantryUpdates.set(item.pantryItemId, { price });
+        pantryUpdates.set(item.pantryItemId, { price, source: pantrySourceFromListItem(item) });
       }
     }
 
     const now = Date.now();
     let count = 0;
-    for (const [pantryItemId, { price }] of pantryUpdates) {
+    for (const [pantryItemId, { price, source }] of pantryUpdates) {
       const pantryItem = await ctx.db.get(pantryItemId);
       if (!pantryItem || pantryItem.userId !== user._id) continue;
 
@@ -162,7 +166,7 @@ export const restockFromCheckedItems = mutation({
         lastPurchasedAt: now,
         ...(pantryItem.status === "archived" && { status: "active", archivedAt: undefined }),
         updatedAt: now,
-        ...(price !== undefined && { lastPrice: price, priceSource: "shopping_list" }),
+        ...(price !== undefined && { lastPrice: price, priceSource: source }),
       });
       count++;
     }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -27,6 +27,12 @@ export function useVariantSelection({
   const [selectedVariantSize, setSelectedVariantSize] = useState<string | null>(null);
   const [selectedVariantUnit, setSelectedVariantUnit] = useState<string | null>(null);
 
+  // The last variant price written into the form, so it keeps its provenance
+  const filledVariantRef = useRef<{ price: number; priceSource?: string } | null>(null);
+
+  // The name a picked variant wrote into the field; that change must not undo the pick
+  const pickedNameRef = useRef<string | null>(null);
+
   const trimmedName = itemName.trim();
 
   const itemVariants = useQuery(
@@ -41,6 +47,8 @@ export function useVariantSelection({
   );
 
   useEffect(() => {
+    if (itemName === pickedNameRef.current) return;
+    pickedNameRef.current = null;
     setSelectedVariantName(null);
     setSelectedVariantSize(null);
     setSelectedVariantUnit(null);
@@ -54,8 +62,10 @@ export function useVariantSelection({
       setSelectedVariantName(usualVariant.variantName);
       setSelectedVariantSize(usualVariant.size);
       setSelectedVariantUnit(usualVariant.unit);
+      pickedNameRef.current = usualVariant.variantName;
       setNewItemName(usualVariant.variantName);
       if (usualVariant.price != null) {
+        filledVariantRef.current = { price: usualVariant.price, priceSource: usualVariant.priceSource };
         setNewItemPrice(usualVariant.price.toFixed(2));
       }
     }
@@ -80,9 +90,11 @@ export function useVariantSelection({
     setSelectedVariantName(variant.variantName);
     setSelectedVariantSize(variant.size);
     setSelectedVariantUnit(variant.unit);
+    pickedNameRef.current = variant.variantName;
     setNewItemName(variant.variantName);
     setShowSuggestionsDropdown(false);
     if (variant.price != null) {
+      filledVariantRef.current = { price: variant.price, priceSource: variant.priceSource };
       setNewItemPrice(variant.price.toFixed(2));
     }
     setPreferredVariant({
@@ -111,5 +123,6 @@ export function useVariantSelection({
     handleVariantSelect,
     clearVariantSelection,
     setVariantSizeUnit,
+    filledVariantRef,
   };
 }

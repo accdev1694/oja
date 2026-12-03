@@ -24,6 +24,7 @@ export function ListHeaderContent({
   onAddItemsPress,
   isRefreshingPrices,
   onRefreshPrices,
+  onStoreDropdownChange,
 }: {
   budget: number;
   estimatedTotal: number;
@@ -38,6 +39,7 @@ export function ListHeaderContent({
   onAddItemsPress: () => void;
   isRefreshingPrices: boolean;
   onRefreshPrices: () => void;
+  onStoreDropdownChange?: (open: boolean) => void;
 }) {
   const storeColor = normalizedStoreId ? getStoreInfoSafe(normalizedStoreId)?.color : undefined;
 
@@ -64,6 +66,7 @@ export function ListHeaderContent({
           itemCount={itemCount}
           onStoreSelect={onStoreSelect}
           onAddItemsPress={onAddItemsPress}
+          onDropdownOpenChange={onStoreDropdownChange}
         />
       )}
 
@@ -73,6 +76,8 @@ export function ListHeaderContent({
             style={styles.refreshPricesButton}
             onPress={onRefreshPrices}
             disabled={isRefreshingPrices}
+            accessibilityRole="button"
+            accessibilityLabel="Refresh prices"
           >
             <MaterialCommunityIcons
               name="cash-sync"

@@ -15,6 +15,7 @@ import { defaultListName } from "@/lib/list/helpers";
 import type { PantryItem, ShoppingList } from "./types";
 import type { useStockData } from "./useStockData";
 import { useStockItemActions } from "./useStockItemActions";
+import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
 
 /** Derive mutation types from useStockData to stay in sync automatically */
 type DataReturn = ReturnType<typeof useStockData>;
@@ -41,7 +42,7 @@ interface StockActionsInput {
   ) => void;
   showToast: (itemName: string) => void;
   setFlyStartPosition: (pos: { x: number; y: number }) => void;
-  setAddToListItem: (item: { name: string; lastPrice?: number } | null) => void;
+  setAddToListItem: (item: { name: string; lastPrice?: number; pantryItemId?: Id<"pantryItems"> } | null) => void;
   showGestureOnboarding: boolean;
   dismissGestureOnboarding: () => void;
   lowHint: { showHint: () => void };
@@ -78,6 +79,7 @@ export function useStockActions(input: StockActionsInput) {
   // Live window width for the fly-to-list animation start position. Module-
   // level `Dimensions.get()` returns a stale snapshot that misses rotations.
   const { width: windowWidth } = useWindowDimensions();
+  const refinePrice = useRefineListItemPrice();
 
   // Delegate long-press, merge-duplicates, toggle-essentials to extracted hook
   const { handleMergeDuplicates, handleItemLongPress, toggleEssentials } =
@@ -143,7 +145,7 @@ export function useStockActions(input: StockActionsInput) {
           listId = await createList({ name: listName, budget: 50 });
         }
 
-        await addListItem({
+        const result = await addListItem({
           listId,
           name: item.name,
           category: item.category,
@@ -153,11 +155,12 @@ export function useStockActions(input: StockActionsInput) {
           autoAdded: true,
           force: true,
         });
+        refinePrice(result);
       } catch (error) {
         console.error("Failed to auto-add to list:", error);
       }
     },
-    [activeLists, createList, addListItem, showToast, setFlyStartPosition]
+    [activeLists, createList, addListItem, showToast, setFlyStartPosition, refinePrice]
   );
 
   // ── Swipe handlers ────────────────────────────────────────────────────
@@ -270,23 +273,26 @@ export function useStockActions(input: StockActionsInput) {
       listId: Id<"shoppingLists">,
       _listName: string,
       itemName: string,
-      estimatedPrice?: number
+      estimatedPrice?: number,
+      pantryItemId?: Id<"pantryItems">
     ) => {
       try {
-        await addListItem({
+        const result = await addListItem({
           listId,
           name: itemName,
           quantity: 1,
           estimatedPrice,
+          pantryItemId,
           force: true,
         });
+        refinePrice(result);
         showToast(itemName);
       } catch (e) {
         console.error("Failed to add to list:", e);
       }
       setAddToListItem(null);
     },
-    [addListItem, showToast, setAddToListItem]
+    [addListItem, showToast, setAddToListItem, refinePrice]
   );
 
   const handleAddToList = useCallback(
@@ -302,13 +308,15 @@ export function useStockActions(input: StockActionsInput) {
         const doCreate = async () => {
           try {
             const listId = await createList({ name: defaultListName() });
-            await addListItem({
+            const result = await addListItem({
               listId: listId as Id<"shoppingLists">,
               name: item.name,
               quantity: 1,
               estimatedPrice: item.lastPrice,
+              pantryItemId: item._id,
               force: true,
             });
+            refinePrice(result);
             showToast(item.name);
           } catch (e) {
             console.error("Failed to create list:", e);
@@ -326,12 +334,13 @@ export function useStockActions(input: StockActionsInput) {
           planningLists[0]._id,
           planningLists[0].name,
           item.name,
-          item.lastPrice
+          item.lastPrice,
+          item._id
         );
         return;
       }
 
-      setAddToListItem({ name: item.name, lastPrice: item.lastPrice });
+      setAddToListItem({ name: item.name, lastPrice: item.lastPrice, pantryItemId: item._id });
     },
     [
       items,
@@ -342,6 +351,7 @@ export function useStockActions(input: StockActionsInput) {
       alert,
       handlePickList,
       setAddToListItem,
+      refinePrice,
     ]
   );
 

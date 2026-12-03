@@ -141,7 +141,8 @@ export async function executeListWriteTool(
             if (currentUser) {
               const priceResult = await ctx.runAction(api.ai.estimateItemPrice, {
                 itemName: item.name,
-                userId: currentUser._id,
+                size,
+                unit,
                 storeName: targetList?.normalizedStoreId || targetList?.storeName || undefined,
                 postcodePrefix: currentUser?.postcodePrefix,
               });

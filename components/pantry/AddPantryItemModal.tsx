@@ -103,7 +103,7 @@ export const AddPantryItemModal = React.memo(function AddPantryItemModal({
       contentStyle={styles.addModalContent}
     >
       <MaterialCommunityIcons name="fridge-outline" size={36} color={colors.accent.primary} />
-      <Text style={styles.addModalTitle}>Add to Stock</Text>
+      <Text style={styles.addModalTitle}>Add to Pantry</Text>
 
       <TextInput
         style={styles.addInput}

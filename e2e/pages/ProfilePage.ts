@@ -10,7 +10,7 @@ import {
  * Page object for the Profile tab.
  *
  * The Profile tab shows:
- *  - Header: "Hey, {name}" + subtitle "Oloche's insights & settings"
+ *  - Header: "My Profile" + subtitle "Oloche's insights & settings"
  *  - Account section: avatar + name + email (tappable to edit name)
  *  - Referral card: invite code + "Invite" button
  *  - Settings section: notification toggles (GlassCheckbox), tutorial hints
@@ -25,7 +25,7 @@ export class ProfilePage {
 
   // ── Header ────────────────────────────────────────────────
   get headerGreeting() {
-    return this.page.getByText("Hey,", { exact: false }).first();
+    return this.page.getByText("My Profile", { exact: false }).first();
   }
   get headerSubtitle() {
     return this.page.getByText("insights & settings", { exact: false });
@@ -91,7 +91,7 @@ export class ProfilePage {
     return this.page.getByText("Enable Notifications", { exact: true });
   }
   get stockReminders() {
-    return this.page.getByText("Stock Reminders", { exact: true });
+    return this.page.getByText("Pantry Reminders", { exact: true });
   }
   get nurtureMessages() {
     return this.page.getByText("Nurture Messages", { exact: true });
@@ -164,7 +164,7 @@ export class ProfilePage {
     return this.subscriptionLink;
   }
   get stockAlertsLink() {
-    return this.page.getByText("Stock Alerts", { exact: true });
+    return this.page.getByText("Pantry Alerts", { exact: true });
   }
   get adminDashboardLink() {
     return this.page.getByText("Admin Dashboard", { exact: true });

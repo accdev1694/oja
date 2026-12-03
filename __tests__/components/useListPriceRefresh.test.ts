@@ -91,6 +91,7 @@ describe("useListPriceRefresh helpers", () => {
     function setup(result: {
       updated: number;
       total: number;
+      withoutPriceData?: number;
       changes: { name: string; oldPrice?: number; newPrice: number }[];
     }) {
       const refreshPrices = jest.fn().mockResolvedValue(result);
@@ -150,6 +151,17 @@ describe("useListPriceRefresh helpers", () => {
         { label: "Milk", value: "£1.50 → £1.10", trend: "down" },
         { label: "Bread", value: "— → £1.20", trend: "neutral" },
       ]);
+    });
+
+    it("says plainly when nothing changed for lack of price data", async () => {
+      const { hook, onFlash } = setup({ updated: 0, total: 3, withoutPriceData: 2, changes: [] });
+      await act(async () => {
+        await hook.current.handleRefreshPrices();
+      });
+
+      const msg = onFlash.mock.calls[0][0] as FlashMessage;
+      expect(msg.title).toBe("No price data yet");
+      expect(msg.body).toContain("2 of 3");
     });
 
     it("emits an error flash if the mutation throws", async () => {

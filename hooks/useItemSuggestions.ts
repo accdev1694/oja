@@ -59,6 +59,9 @@ export function useItemSuggestions(options?: UseItemSuggestionsOptions) {
   );
   const isLoading = queryArgs !== "skip" && result === undefined;
 
+  // The term the current suggestions belong to ("" while loading)
+  const resultTerm = result === undefined ? "" : debouncedTerm;
+
   const search = useCallback(
     (term: string) => {
       latestTermRef.current = term;
@@ -118,6 +121,7 @@ export function useItemSuggestions(options?: UseItemSuggestionsOptions) {
       suggestions,
       didYouMean,
       isLoading,
+      resultTerm,
       search,
       acceptSuggestion,
       acceptDidYouMean,
@@ -125,6 +129,7 @@ export function useItemSuggestions(options?: UseItemSuggestionsOptions) {
       clear,
     }),
     [
+      resultTerm,
       suggestions,
       didYouMean,
       isLoading,

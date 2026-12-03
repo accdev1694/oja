@@ -31,6 +31,8 @@ import {
   FeatureComparison,
   PlanOptionsList,
 } from "@/components/subscription/PlanOptions";
+import { getCancelText, getSubscriptionView, type SubscriptionKind, type SubscriptionLike } from "@/components/subscription/subscriptionState";
+import { getTrialDaysLeft } from "@/convex/stripe/trialDays";
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -48,40 +50,17 @@ export default function SubscriptionScreen() {
   const [portalLoading, setPortalLoading] = useState(false);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // Fixed when the dialog opens: the plan changes underneath it once cancelled
+  const [cancelKind, setCancelKind] = useState<SubscriptionKind>("paying");
+  const cancelText = getCancelText(cancelKind);
 
   const loading = subscription === undefined;
-  const isAdmin = (subscription as { isAdminOverride?: boolean })?.isAdminOverride;
-  // M6 fix: Align premium detection with backend isEffectivelyPremium() logic
-  // Premium = status "active" OR "trial" (matches featureGating.ts)
-  const isPremium = subscription
-    ? (("isActive" in subscription && (subscription as { isActive?: boolean }).isActive) ||
-       subscription.status === "active" ||
-       subscription.status === "trial")
-    : false;
-  const isTrial = !isAdmin && subscription?.status === "trial";
-  const isCancelled =
-    !isAdmin &&
-    (subscription?.status === "cancelled" ||
-      (subscription as { cancelAtPeriodEnd?: boolean } | null | undefined)?.cancelAtPeriodEnd === true);
-  const isExpired = !isAdmin && subscription?.status === "expired";
-
-  // Trial days remaining
-  const trialDaysLeft =
-    !isAdmin && isTrial && subscription && "trialEndsAt" in subscription
-      ? Math.max(
-          0,
-          Math.ceil(
-            (((subscription as { trialEndsAt?: number }).trialEndsAt || 0) - Date.now()) /
-              (1000 * 60 * 60 * 24)
-          )
-        )
-      : 0;
-
-  // Period end for active subs
-  const periodEnd =
-    !isAdmin && subscription && "currentPeriodEnd" in subscription
-      ? (subscription as { currentPeriodEnd?: number }).currentPeriodEnd
-      : null;
+  const view = getSubscriptionView(subscription);
+  const details: SubscriptionLike | null | undefined = subscription;
+  const isAdmin = view.kind === "admin";
+  const isPaying = view.kind === "paying";
+  const isTrial = view.kind === "freeTrial";
+  const trialDaysLeft = isTrial ? getTrialDaysLeft(details?.trialEndsAt) : 0;
 
   // Handle manage subscription (Stripe portal)
   const handleManageSubscription = useCallback(async () => {
@@ -103,9 +82,8 @@ export default function SubscriptionScreen() {
   // Handle Stripe checkout
   const handleCheckout = useCallback(
     async (planId: "premium_monthly" | "premium_annual") => {
-      // If already premium (and not in trial), redirect to portal instead of checkout
-      // to prevent duplicate subscriptions.
-      if (isPremium && !isTrial && !isAdmin) {
+      // Paying subscribers switch plans in the portal, never through a second checkout.
+      if (isPaying) {
         alert(
           "Manage Subscription",
           firstName ? `${firstName}, you already have an active subscription. To switch plans, please use the 'Manage Subscription' portal.` : "You already have an active subscription. To switch plans, please use the 'Manage Subscription' portal.",
@@ -131,7 +109,7 @@ export default function SubscriptionScreen() {
         setCheckoutLoading(null);
       }
     },
-    [isPremium, isTrial, isAdmin, alert, firstName, handleManageSubscription, createCheckout]
+    [isPaying, alert, firstName, handleManageSubscription, createCheckout]
   );
 
   // Handle cancel subscription
@@ -142,17 +120,15 @@ export default function SubscriptionScreen() {
       await cancelSub();
       safeHaptics.warning();
       setShowCancelModal(false);
-      alert(
-        "Subscription Cancelled",
-        firstName ? `${firstName}, you won't be billed again. Paid access continues until the end of your billing period.` : "You won't be billed again. Paid access continues until the end of your billing period."
-      );
+      const { doneTitle, doneBody } = getCancelText(cancelKind);
+      alert(doneTitle, firstName ? `${firstName}: ${doneBody}` : doneBody);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       alert("Error", message || "Failed to cancel");
     } finally {
       setCancelLoading(false);
     }
-  }, [cancelSub, alert, firstName]);
+  }, [cancelSub, alert, firstName, cancelKind]);
 
   if (loading) {
     return (
@@ -183,30 +159,28 @@ export default function SubscriptionScreen() {
         {isTrial && <TrialBanner trialDaysLeft={trialDaysLeft} />}
 
         {/* Expired Banner */}
-        {isExpired && <ExpiredBanner />}
+        {view.isExpired && <ExpiredBanner wasPaid={!!details?.stripeSubscriptionId} />}
 
         {/* Current Plan Card */}
         <CurrentPlanCard
-          isAdmin={isAdmin ?? false}
-          isPremium={isPremium ?? false}
-          isTrial={isTrial ?? false}
-          isCancelled={isCancelled ?? false}
-          subscription={subscription}
-          periodEnd={periodEnd ?? null}
+          subscription={details}
           portalLoading={portalLoading}
           onManageSubscription={handleManageSubscription}
-          onShowCancelModal={() => setShowCancelModal(true)}
+          onShowCancelModal={() => {
+            setCancelKind(view.kind);
+            setShowCancelModal(true);
+          }}
         />
 
         {/* Scan Rewards */}
         <ScanRewardsCard
           pointsBalance={pointsBalance}
-          isAdmin={isAdmin ?? false}
+          isAdmin={isAdmin}
           onViewPointsHistory={() => router.push("/(app)/points-history" as Href)}
         />
 
         {/* Free user value prop -- hide for admins */}
-        {!isPremium && !isTrial && !isAdmin && <PremiumValueProp />}
+        {view.kind === "free" && <PremiumValueProp />}
 
         {/* Feature Comparison */}
         <FeatureComparison />
@@ -216,7 +190,7 @@ export default function SubscriptionScreen() {
           <PlanOptionsList
             plans={plans}
             subscription={subscription}
-            isPremium={isPremium ?? false}
+            isPaying={isPaying}
             checkoutLoading={checkoutLoading}
             onCheckout={handleCheckout}
           />
@@ -237,11 +211,8 @@ export default function SubscriptionScreen() {
           size={48}
           color={colors.semantic.warning}
         />
-        <Text style={styles.modalTitle}>Cancel Subscription?</Text>
-        <Text style={styles.modalBody}>
-          You&apos;ll keep all features but go back to 2 lists and 30 pantry items.
-          Your scan rewards tier will be kept.
-        </Text>
+        <Text style={styles.modalTitle}>{cancelText.title}</Text>
+        <Text style={styles.modalBody}>{cancelText.body}</Text>
         <View style={styles.modalActions}>
           <GlassButton
             variant="secondary"
@@ -249,7 +220,7 @@ export default function SubscriptionScreen() {
             onPress={() => setShowCancelModal(false)}
             style={styles.modalButton}
           >
-            Keep Subscription
+            {cancelText.keep}
           </GlassButton>
           <GlassButton
             variant="danger"
@@ -258,7 +229,7 @@ export default function SubscriptionScreen() {
             loading={cancelLoading}
             style={styles.modalButton}
           >
-            Cancel
+            {cancelText.confirm}
           </GlassButton>
         </View>
       </GlassModal>

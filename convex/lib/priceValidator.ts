@@ -5,6 +5,8 @@
  * and emergency fallback estimates.
  */
 
+import { matchKeywordEstimate } from "./priceKeywords";
+
 /** 
  * Confidence score: higher reportCount + more recent = higher confidence (0-1) 
  */
@@ -45,8 +47,6 @@ export function getEmergencyPriceEstimate(
   itemName: string,
   category?: string
 ): { price: number; size: string; unit: string } {
-  const name = itemName.toLowerCase();
-
   // Category-based emergency pricing
   const categoryPrices: Record<string, number> = {
     "Dairy & Eggs": 2.50,
@@ -71,20 +71,12 @@ export function getEmergencyPriceEstimate(
     "Pets": 3.00,
   };
 
-  const basePrice = categoryPrices[category || ""] || 1.50;
-
   // Common item patterns for better estimates
-  if (name.includes("milk")) return { price: 1.15, size: "2 pints", unit: "pint" };
-  if (name.includes("bread")) return { price: 1.20, size: "800g", unit: "g" };
-  if (name.includes("egg")) return { price: 2.50, size: "6 pack", unit: "pack" };
-  if (name.includes("butter")) return { price: 2.00, size: "250g", unit: "g" };
-  if (name.includes("chicken")) return { price: 4.50, size: "500g", unit: "g" };
-  if (name.includes("rice")) return { price: 2.00, size: "1kg", unit: "kg" };
-  if (name.includes("pasta")) return { price: 1.00, size: "500g", unit: "g" };
+  const match = matchKeywordEstimate(itemName);
 
   return {
-    price: basePrice,
-    size: "per item",
-    unit: "each",
+    price: match?.price ?? categoryPrices[category || ""] ?? 1.50,
+    size: match?.size ?? "per item",
+    unit: match?.unit ?? "each",
   };
 }

@@ -305,7 +305,7 @@ export function VoiceFAB({ activeListId, activeListName }: Props) {
                 voice.isListening && styles.fabActive,
               ]}
               accessibilityRole="button"
-              accessibilityLabel="Ask Oja voice assistant"
+              accessibilityLabel="Ask Tobi"
             >
               <MaterialCommunityIcons
                 name="microphone"

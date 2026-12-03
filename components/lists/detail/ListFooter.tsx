@@ -74,7 +74,7 @@ export const ListFooter = ({
         >
           {totalCount > 0 && checkedCount === totalCount
             ? `All Done! (${checkedCount}/${totalCount})`
-            : `Finish (${checkedCount}/${totalCount})`}
+            : `Finish Shop (${checkedCount}/${totalCount})`}
         </GlassButton>
       </View>
     </LinearGradient>

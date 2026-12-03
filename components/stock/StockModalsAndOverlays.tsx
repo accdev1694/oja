@@ -19,6 +19,7 @@ interface HintState {
 interface AddToListItem {
   name: string;
   lastPrice?: number;
+  pantryItemId?: Id<"pantryItems">;
 }
 
 interface StockModalsAndOverlaysProps {
@@ -110,7 +111,7 @@ export const StockModalsAndOverlays = React.memo(function StockModalsAndOverlays
         visible={levelsHint.shouldShow}
         targetRef={tabsRef}
         title="Pantry Status"
-        content="Tap stock icons to toggle levels. We'll automatically add 'Out' items to your next list."
+        content="Tap the item icons to toggle levels. We'll automatically add 'Out' items to your next list."
         onDismiss={levelsHint.dismiss}
         position="below"
       />

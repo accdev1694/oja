@@ -37,7 +37,7 @@ export function TrialBanner({
   );
 }
 
-export function ExpiredBanner() {
+export function ExpiredBanner({ wasPaid }: { wasPaid: boolean }) {
   return (
     <AnimatedSection animation="fadeInDown" duration={400} delay={0}>
       <GlassCard style={styles.expiredBanner}>
@@ -48,7 +48,7 @@ export function ExpiredBanner() {
         />
         <View style={styles.trialBannerText}>
           <Text style={styles.expiredTitle}>
-            Your trial has ended
+            {wasPaid ? "Your subscription has ended" : "Your trial has ended"}
           </Text>
           <Text style={styles.trialBannerSub}>
             You still have all features — upgrade for unlimited lists & pantry

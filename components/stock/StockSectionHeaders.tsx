@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { displayCategory } from "@/lib/text/displayFormat";
 import { View, Text, TouchableOpacity } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
@@ -76,7 +77,7 @@ export const CategoryHeader = React.memo(function CategoryHeader({
       activeOpacity={0.7}
     >
       <View style={styles.categoryTitleRow}>
-        <Text style={styles.categoryTitle}>{category}</Text>
+        <Text style={styles.categoryTitle}>{displayCategory(category)}</Text>
         <View style={styles.categoryCountBadge}>
           <Text style={styles.categoryCount}>{count}</Text>
         </View>

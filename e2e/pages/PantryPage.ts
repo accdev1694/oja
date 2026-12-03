@@ -19,7 +19,7 @@ export class PantryPage {
   // ── Search ────────────────────────────────────────────────
   get searchInput() {
     return this.page
-      .getByPlaceholder("Search stock", { exact: false })
+      .getByPlaceholder("Search pantry", { exact: false })
       .or(this.page.getByPlaceholder("Search", { exact: false }));
   }
 
@@ -29,7 +29,7 @@ export class PantryPage {
     return this.page.getByText("Add", { exact: true }).first();
   }
 
-  // ── Add to Stock modal ────────────────────────────────────
+  // ── Add to Pantry modal ────────────────────────────────────
   get addItemNameInput() {
     return this.page
       .getByPlaceholder("Item name", { exact: false })
@@ -117,7 +117,7 @@ export class PantryPage {
 
   // ── Add item ──────────────────────────────────────────────
 
-  /** Open the Add to Stock modal via the header plus icon */
+  /** Open the Add to Pantry modal via the header plus icon */
   async openAddItemModal() {
     // The add button is a header icon — find it by the 󰐕 glyph
     const addClicked = await this.page.evaluate(() => {
@@ -148,7 +148,7 @@ export class PantryPage {
     await this.page.waitForTimeout(500);
   }
 
-  /** Add a new pantry item via the Add to Stock modal */
+  /** Add a new pantry item via the Add to Pantry modal */
   async addItem(
     name: string,
     options?: { category?: string; stockLevel?: "Stocked" | "Running Low" | "Out of Stock" }
@@ -402,7 +402,7 @@ export class PantryPage {
       for (const el of allEls) {
         if (!(el instanceof HTMLElement)) continue;
         const text = el.textContent?.trim() ?? "";
-        if (text === "Stock" && el.children.length <= 2) {
+        if (text === "Pantry" && el.children.length <= 2) {
           // Look for a badge sibling/child with a number
           const parent = el.parentElement;
           if (parent) {

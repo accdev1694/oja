@@ -418,7 +418,7 @@ test.describe("11. Insights", () => {
 
     // Should be back on profile or another screen
     const navigated = await page
-      .getByText("Hey,", { exact: false })
+      .getByText("My Profile", { exact: false })
       .first()
       .or(page.getByText("Lists", { exact: true }).first())
       .isVisible()

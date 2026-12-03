@@ -11,7 +11,7 @@ export function PantryPickHeader() {
       <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
         <MaterialCommunityIcons name="chevron-left" size={28} color={colors.text.primary} />
       </TouchableOpacity>
-      <Text style={styles.headerTitle}>Add from Stock</Text>
+      <Text style={styles.headerTitle}>Add from Pantry</Text>
       <View style={{ width: 40 }} />
     </View>
   );

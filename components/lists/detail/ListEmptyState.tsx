@@ -18,7 +18,7 @@ export const ListEmptyState = () => {
       </View>
       <Text style={styles.emptyTitle}>No items yet</Text>
       <Text style={styles.emptySubtitle}>
-        {firstName ? `${firstName}, add items above or pull from your stock` : "Add items above or pull from your stock"}
+        {firstName ? `${firstName}, add items above or pull from your pantry` : "Add items above or pull from your pantry"}
       </Text>
     </View>
   );

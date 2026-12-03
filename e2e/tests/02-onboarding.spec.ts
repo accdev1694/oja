@@ -735,7 +735,7 @@ test.describe("Suite 2: Onboarding", () => {
       page.url().includes("tabs") ||
       page.url().includes("app") ||
       (await page
-        .getByText("Oloche's Lists")
+        .getByText("Shopping Lists")
         .isVisible({ timeout: 3000 })
         .catch(() => false)) ||
       (await page
@@ -747,7 +747,7 @@ test.describe("Suite 2: Onboarding", () => {
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page
-        .getByText("Stock")
+        .getByText("Pantry")
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page
@@ -831,7 +831,7 @@ test.describe("Suite 2: Onboarding", () => {
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page
-        .getByText("Stock")
+        .getByText("Pantry")
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page
@@ -880,7 +880,7 @@ test.describe("Suite 2: Onboarding", () => {
         .isVisible({ timeout: 3000 })
         .catch(() => false)) ||
       (await page
-        .getByText("Stock")
+        .getByText("Pantry")
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page
@@ -914,7 +914,7 @@ test.describe("Suite 2: Onboarding", () => {
         .isVisible({ timeout: 3000 })
         .catch(() => false)) ||
       (await page
-        .getByText("Stock")
+        .getByText("Pantry")
         .isVisible({ timeout: 2000 })
         .catch(() => false)) ||
       (await page

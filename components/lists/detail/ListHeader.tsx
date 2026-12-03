@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { View, Text, Pressable, TextInput } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors } from "@/components/ui/glass";
+import { HeaderAction } from "./HeaderAction";
 import { styles } from "./styles";
 
 interface ListHeaderProps {
@@ -12,6 +13,8 @@ interface ListHeaderProps {
   onSearchChange: (text: string) => void;
   onOpenSettings: () => void;
   onAddItem: () => void;
+  canAddItems?: boolean;
+  hasStore?: boolean;
   onShare: () => void;
   onHealthCheck?: () => void;
   hasItems?: boolean;
@@ -28,6 +31,8 @@ export const ListHeader = ({
   onSearchChange,
   onOpenSettings,
   onAddItem,
+  canAddItems = true,
+  hasStore = true,
   onShare,
   onHealthCheck,
   hasItems,
@@ -53,6 +58,8 @@ export const ListHeader = ({
         <Pressable
           style={styles.backButton}
           onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <MaterialCommunityIcons name="chevron-left" size={28} color={colors.text.primary} />
@@ -64,7 +71,12 @@ export const ListHeader = ({
           </Text>
         </View>
 
-        <Pressable style={styles.iconButtonSmall} onPress={onOpenSettings}>
+        <Pressable
+          style={styles.iconButtonSmall}
+          onPress={onOpenSettings}
+          accessibilityRole="button"
+          accessibilityLabel="Edit list name"
+        >
           <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.text.secondary} />
         </Pressable>
       </View>
@@ -84,62 +96,30 @@ export const ListHeader = ({
           )}
         </View>
         <View style={styles.secondRowActions}>
-          <Pressable
-            style={styles.iconButtonSmall}
-            onPress={onAddItem}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <MaterialCommunityIcons name="plus" size={16} color={colors.accent.primary} />
-          </Pressable>
-          <Pressable
-            style={styles.iconButtonSmall}
+          {canAddItems && (
+            <HeaderAction label="Add" hint={hasStore ? "Add items" : "Pick a store first to add items"} icon="plus" color={colors.accent.primary} onPress={onAddItem} disabled={!hasStore} />
+          )}
+          <HeaderAction
+            label={isShared ? "Team" : "Share"}
+            hint={isShared ? "Shopping partners" : "Share list"}
+            icon={isShared ? "account-group" : "share-variant-outline"}
+            color={isShared ? colors.accent.primary : colors.text.secondary}
             onPress={onShare}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <MaterialCommunityIcons
-              name={isShared ? "account-group" : "share-variant-outline"}
-              size={16}
-              color={isShared ? colors.accent.primary : colors.text.secondary}
-            />
-          </Pressable>
+          />
           {hasItems && onHealthCheck && (
-            <Pressable
-              style={styles.iconButtonSmall}
-              onPress={onHealthCheck}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialCommunityIcons name="heart-pulse" size={16} color={colors.semantic.success} />
-            </Pressable>
+            <HeaderAction label="Health" hint="Health check" icon="heart-pulse" color={colors.semantic.success} onPress={onHealthCheck} />
           )}
           {isShared && onOpenChat && (
-            <Pressable
-              style={styles.iconButtonSmall}
-              onPress={onOpenChat}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <View>
-                <MaterialCommunityIcons name="chat-outline" size={16} color={colors.accent.primary} />
-                {(unreadChatCount ?? 0) > 0 && (
-                  <View style={styles.chatBadge}>
-                    <Text style={styles.chatBadgeText}>
-                      {unreadChatCount! > 9 ? "9+" : unreadChatCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </Pressable>
+            <HeaderAction label="Chat" hint="List chat" icon="chat-outline" color={colors.accent.primary} onPress={onOpenChat} badge={unreadChatCount} />
           )}
-          <Pressable
-            style={[styles.iconButtonSmall, searchVisible && styles.iconButtonActive]}
+          <HeaderAction
+            label={searchVisible ? "Close" : "Search"}
+            hint={searchVisible ? "Close search" : "Search items"}
+            icon={searchVisible ? "close" : "magnify"}
+            color={searchVisible ? colors.accent.primary : colors.text.secondary}
+            active={searchVisible}
             onPress={() => setSearchVisible(!searchVisible)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <MaterialCommunityIcons
-              name={searchVisible ? "close" : "magnify"}
-              size={16}
-              color={searchVisible ? colors.accent.primary : colors.text.secondary}
-            />
-          </Pressable>
+          />
         </View>
       </View>
 

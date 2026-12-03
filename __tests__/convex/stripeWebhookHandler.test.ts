@@ -80,7 +80,7 @@ describe("late and retried events", () => {
     const patch = jest.fn();
     const insert = jest.fn();
     const ctx = {
-      db: { patch, insert, get: async () => ({ _id: "user_1" }), query: () => ({ withIndex: () => ({ order: () => ({ first: async () => row }) }) }) },
+      db: { patch, insert, normalizeId: (_t: string, id: string) => id, get: async () => ({ _id: "user_1" }), query: () => ({ withIndex: () => ({ order: () => ({ first: async () => row }) }) }) },
     };
     const checkout = handleCheckoutCompleted as unknown as Handler<object>;
     await checkout._handler(ctx, { userId: "user_1", planId: "premium_monthly", stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1", eventCreated: 100 });

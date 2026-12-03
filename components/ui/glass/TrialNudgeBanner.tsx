@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { colors, spacing, typography } from "@/lib/design/glassTokens";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { getTrialDaysLeft } from "@/convex/stripe/trialDays";
 
 // Free-tier pantry cap — mirrors convex/lib/featureGating.getFreeFeatures().maxPantryItems.
 // Kept as a local constant because `subscription.features.maxPantryItems` is -1
@@ -44,13 +45,13 @@ export function TrialNudgeBanner() {
 
   if (dismissed || !subscription) return null;
 
-  const isTrial = subscription.status === "trial";
+  // A Stripe-billed trial is a bought subscription, not the free trial
+  const isStripeBilled = "stripeSubscriptionId" in subscription && !!subscription.stripeSubscriptionId;
+  const isTrial = subscription.status === "trial" && !isStripeBilled;
   const isExpired = subscription.status === "expired";
   const trialEndsAt = "trialEndsAt" in subscription ? (subscription.trialEndsAt as number | undefined) : undefined;
 
-  const daysLeft = isTrial && trialEndsAt
-    ? Math.max(0, Math.ceil((trialEndsAt - Date.now()) / (1000 * 60 * 60 * 24)))
-    : 0;
+  const daysLeft = isTrial ? getTrialDaysLeft(trialEndsAt) : 0;
 
   // Show throughout entire trial period or after expiry
   const showTrial = isTrial;

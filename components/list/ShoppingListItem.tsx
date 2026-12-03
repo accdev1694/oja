@@ -18,8 +18,8 @@ import {
   spacing,
   borderRadius,
 } from "@/components/ui/glass";
-import { formatPrice } from "@/lib/currency/currencyUtils";
-import { formatItemDisplay } from "@/convex/lib/itemNameParser";
+import { formatItemPrice, isEstimatedPrice } from "@/lib/list/priceEstimate";
+import { formatItemLabel } from "@/lib/text/displayFormat";
 import { styles } from "./shopping-list-item/styles";
 import { ItemSwipeActions } from "./shopping-list-item/ItemSwipeActions";
 
@@ -198,9 +198,11 @@ export const ShoppingListItem = memo(function ShoppingListItem({
     opacity: translateX.value < -20 ? Math.min((-translateX.value - 20) / 30, 1) : 0,
   }));
 
+  const estimated = isEstimatedPrice(item);
+
   // Build display name with size/weight at the beginning
   const displayName = useMemo(() => {
-    return formatItemDisplay(item.name, item.size, item.unit);
+    return formatItemLabel(item.name, item.size, item.unit);
   }, [item.name, item.size, item.unit]);
 
 
@@ -291,7 +293,7 @@ export const ShoppingListItem = memo(function ShoppingListItem({
                         •
                       </Text>
                       <Text style={[styles.itemQty, item.isChecked && styles.itemPriceChecked]}>
-                        {formatPrice(item.actualPrice || item.estimatedPrice || 0, currency)} each
+                        {formatItemPrice(item.actualPrice || item.estimatedPrice || 0, currency, estimated)} each
                       </Text>
                       <Text style={[styles.bulletSeparator, item.isChecked && styles.itemPriceChecked]}>
                         •
@@ -300,7 +302,8 @@ export const ShoppingListItem = memo(function ShoppingListItem({
                         Total
                       </Text>
                       <Text style={[styles.itemPrice, item.isChecked && styles.itemPriceChecked]}>
-                        {formatPrice((item.actualPrice || item.estimatedPrice || 0) * item.quantity, currency)}
+                        {estimated ? "~" : ""}
+                        {formatItemPrice((item.actualPrice || item.estimatedPrice || 0) * item.quantity, currency, false)}
                       </Text>
                     </View>
 

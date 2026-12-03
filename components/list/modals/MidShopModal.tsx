@@ -143,7 +143,7 @@ export function MidShopModal({
           </View>
           <View style={styles.optionText}>
             <Text style={styles.optionTitle}>Save for Next Trip</Text>
-            <Text style={styles.optionDesc}>Save to stock for later</Text>
+            <Text style={styles.optionDesc}>Save to pantry for later</Text>
           </View>
           <MaterialCommunityIcons
             name="chevron-right"

@@ -9,7 +9,7 @@ import {
  * Page object for the Tobi Voice Assistant (VoiceFAB + VoiceSheet).
  *
  * The FAB is a draggable 52px mic button with accessibility label
- * "Ask Oja voice assistant". It renders on all authenticated tab screens
+ * "Ask Tobi". It renders on all authenticated tab screens
  * except focused flows (receipt-confirm, trip-summary, etc.).
  *
  * Tapping the FAB opens the VoiceSheet bottom modal with:
@@ -24,7 +24,7 @@ export class VoicePage {
 
   // ── FAB Button ──────────────────────────────────────────
   get fabButton() {
-    return this.page.locator("button[aria-label='Ask Oja voice assistant']");
+    return this.page.locator("button[aria-label='Ask Tobi']");
   }
   get fabButtonByText() {
     // Fallback: find by the 󰍬 microphone glyph

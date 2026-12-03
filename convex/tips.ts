@@ -1,3 +1,4 @@
+import { getTrialDaysLeft } from "./stripe/trialDays";
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { TIPS } from "./lib/tipsConfig";
@@ -103,7 +104,7 @@ export const getNextTip = query({
           return (voiceUsage?.requestCount ?? 0) <= 1;
         case "trial_ending_soon":
           if (!subscription?.trialEndsAt) return false;
-          const daysLeft = Math.ceil((subscription.trialEndsAt - Date.now()) / (24 * 60 * 60 * 1000));
+          const daysLeft = getTrialDaysLeft(subscription.trialEndsAt);
           return subscription.status === "trial" && daysLeft <= 3 && daysLeft > 0;
         case "first_list_with_5_items":
           return lists.some((l) => !l.healthAnalysis);

@@ -1,3 +1,4 @@
+import { api } from "../_generated/api";
 import { Doc, Id, DataModel } from "../_generated/dataModel";
 import { GenericMutationCtx, GenericQueryCtx } from "convex/server";
 import { isDuplicateItem } from "../lib/fuzzyMatch";
@@ -93,4 +94,26 @@ export async function findExistingPantryItem(
     .collect();
     
   return archivedItems.find((item) => isDuplicateItem(name, size, item.name, item.defaultSize)) ?? null;
+}
+
+/** Update the "add_items" weekly challenge progress if one is active */
+export async function updateAddItemsChallenge(ctx: MutationCtx, userId: Id<"users">, count: number) {
+  try {
+    const today = new Date().toISOString().split("T")[0];
+    const challenges = await ctx.db
+      .query("weeklyChallenges")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect();
+    const active = challenges.find(
+      (c) => c.type === "add_items" && c.endDate >= today && !c.completedAt
+    );
+    if (active) {
+      await ctx.runMutation(api.insights.updateChallengeProgress, {
+        challengeId: active._id,
+        increment: count,
+      });
+    }
+  } catch {
+    // non-critical — don't block pantry operations
+  }
 }

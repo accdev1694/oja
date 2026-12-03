@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Modal, Pressable, ActivityIndicator
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
 import { colors, typography, spacing, borderRadius, GlassCard, GlassButton } from "@/components/ui/glass";
 import * as Haptics from "expo-haptics";
 import { Id } from "@/convex/_generated/dataModel";
@@ -48,6 +49,7 @@ export function HealthAnalysisModal({ visible, onClose, listId, initialAnalysis,
   const analyzeHealth = useAction(api.ai.analyzeListHealth);
   const applySwap = useMutation(api.listItems.applyHealthSwap);
   const addItem = useMutation(api.listItems.create);
+  const refinePrice = useRefineListItemPrice();
 
   useEffect(() => {
     setAnalysis(initialAnalysis);
@@ -133,7 +135,7 @@ export function HealthAnalysisModal({ visible, onClose, listId, initialAnalysis,
     const cleaned = cleanItemForStorage(name, suggestedSize, suggestedUnit);
 
     try {
-      await addItem({
+      const result = await addItem({
         listId,
         name: cleaned.name,
         category: category || "Produce",
@@ -142,6 +144,7 @@ export function HealthAnalysisModal({ visible, onClose, listId, initialAnalysis,
         size: cleaned.size,
         unit: cleaned.unit,
       });
+      refinePrice(result);
 
       // Also manually update list health for bonuses (optional but good for consistency)
       // Note: Backend doesn't have a direct 'addBonusScore' mutation yet, 

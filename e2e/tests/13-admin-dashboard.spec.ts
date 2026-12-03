@@ -151,7 +151,7 @@ test.describe("13. Admin Dashboard", () => {
 
     // Should be on profile screen
     const onProfile = await page
-      .getByText("Hey,", { exact: false })
+      .getByText("My Profile", { exact: false })
       .first()
       .isVisible()
       .catch(() => false);

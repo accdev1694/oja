@@ -382,7 +382,7 @@ test.describe("12. Partner/Sharing", () => {
     // Should be back on lists page
     const navigated = await page
       .getByText("active lists", { exact: false })
-      .or(page.getByText("Oloche's Lists", { exact: false }))
+      .or(page.getByText("Shopping Lists", { exact: false }))
       .first()
       .isVisible()
       .catch(() => false);

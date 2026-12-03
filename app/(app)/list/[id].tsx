@@ -32,6 +32,7 @@ import { useHint } from "@/hooks/useHint";
 import { useHintSequence } from "@/hooks/useHintSequence";
 import { useMultiSelect } from "@/hooks/useMultiSelect";
 import { useListPriceRefresh } from "@/hooks/useListPriceRefresh";
+import { storeSwitchMessage } from "@/lib/list/storeSwitchMessage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { styles } from "@/components/lists/detail/styles";
@@ -67,6 +68,7 @@ export default function ListDetailScreen() {
   const [tripSummary, setTripSummary] = useState<TripStats | null>(null);
   const [editingItem, setEditingItem] = useState<ListItem | null>(null);
   const [showChat, setShowChat] = useState(false);
+  const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [commentItem, setCommentItem] = useState<{ id: Id<"listItems">; name: string } | null>(null);
   const [flashMessage, setFlashMessage] = useState<FlashMessage | null>(null);
 
@@ -154,9 +156,13 @@ export default function ListDetailScreen() {
   }, [id, updateListName]);
 
   const handleSelectStore = useCallback(async (storeId: string) => {
-    try { await setStore({ id, normalizedStoreId: storeId }); haptic("success"); }
+    try {
+      const { storeName, repriced } = await setStore({ id, normalizedStoreId: storeId });
+      haptic("success");
+      handleShowFlash({ id: `store-switch-${Date.now()}`, ...storeSwitchMessage(storeName, repriced) });
+    }
     catch (error) { console.error("Failed to set store:", error); alert("Error", "Failed to set store"); }
-  }, [setStore, id, alert]);
+  }, [setStore, id, alert, handleShowFlash]);
 
   const handleSaveBudget = useCallback(async (newBudget: number | undefined) => {
     try { await updateListName({ id, budget: newBudget }); haptic("success"); }
@@ -221,6 +227,7 @@ export default function ListDetailScreen() {
       normalizedStoreId={list?.normalizedStoreId} userFavorites={userFavorites} itemCount={items?.length ?? 0}
       onStoreSelect={handleSelectStore} onAddItemsPress={handleOpenAddModal}
       isRefreshingPrices={isRefreshingPrices} onRefreshPrices={handleRefreshPrices}
+      onStoreDropdownChange={setStoreDropdownOpen}
     />
   ), [list?.budget, list?.normalizedStoreId, list?.storeName, estimatedTotal, spent, canEdit,
     userFavorites, items?.length, isRefreshingPrices,
@@ -254,7 +261,8 @@ export default function ListDetailScreen() {
         title={list.name} subtitle={storeDisplayName}
         onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)/" as never)}
         searchTerm={searchTerm} onSearchChange={setSearchTerm}
-        onOpenSettings={() => setShowEditModal(true)} onAddItem={() => setShowAddModal(true)}
+        onOpenSettings={() => setShowEditModal(true)} onAddItem={handleOpenAddModal}
+        canAddItems={canEdit} hasStore={!!list.normalizedStoreId}
         onShare={() => router.push(`/(app)/partners?listId=${id}`)}
         onHealthCheck={() => setShowHealthModal(true)} hasItems={(items?.length ?? 0) > 0}
         isShared={isShared} onOpenChat={() => setShowChat(true)} unreadChatCount={chatMessageCount ?? 0}
@@ -284,7 +292,7 @@ export default function ListDetailScreen() {
         </View>
       )}
 
-      {!selectionActive && (
+      {!selectionActive && !storeDropdownOpen && (
         <ListFooter
           isFinishing={isFinishing} onFinishTrip={finishTrip} checkedCount={checkedCount}
           totalCount={items.length} insetsBottom={tabBarBottom} showCheckedItems={showCheckedItems}

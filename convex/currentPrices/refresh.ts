@@ -39,7 +39,7 @@ export const improveArchivedListPrices = mutation({
     for (const list of sameLists) {
       const items = await ctx.db.query("listItems").withIndex("by_list", (q) => q.eq("listId", list._id)).collect();
       for (const item of items) {
-        if (item.actualPrice != null) continue;
+        if (item.actualPrice != null || item.priceSource === "manual") continue;
         const newPrice = priceMap.get(item.name.toLowerCase().trim());
         if (newPrice !== undefined && newPrice !== item.estimatedPrice) {
           await ctx.db.patch(item._id, { estimatedPrice: newPrice, priceSource: "crowdsourced", updatedAt: now });
@@ -84,7 +84,7 @@ export const refreshActiveListsFromReceipt = mutation({
 
     for (const list of sameStoreLists) {
       const items = await ctx.db.query("listItems").withIndex("by_list", (q) => q.eq("listId", list._id)).collect();
-      const candidates: CandidateItem[] = items.filter((item) => !item.isChecked && !item.priceOverride).map((item) => ({
+      const candidates: CandidateItem[] = items.filter((item) => !item.isChecked && !item.priceOverride && item.priceSource !== "manual").map((item) => ({
         id: item._id,
         type: "list_item" as const,
         name: item.name,
@@ -111,7 +111,7 @@ export const refreshActiveListsFromReceipt = mutation({
       }
 
       for (const item of items) {
-        if (item.isChecked || item.priceOverride || matched.some(m => m.bestMatch?.id === item._id)) continue;
+        if (item.isChecked || item.priceOverride || item.priceSource === "manual" || matched.some(m => m.bestMatch?.id === item._id)) continue;
         const learnedMatch = await findLearnedMapping(ctx, receiptStoreId, item.name);
         if (learnedMatch && learnedMatch.confidence >= 60) {
           const receiptMatch = receiptItemsForMatching.find((ri) => isDuplicateItemName(learnedMatch.canonicalName, ri.name) || isDuplicateItemName(item.name, ri.name));

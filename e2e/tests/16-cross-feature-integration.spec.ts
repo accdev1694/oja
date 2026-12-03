@@ -190,7 +190,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -344,7 +344,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -442,7 +442,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -519,7 +519,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -549,7 +549,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -598,7 +598,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -626,7 +626,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);
@@ -677,7 +677,7 @@ test.describe("16. Cross-Feature Integration", () => {
     await waitForConvex(page, 3000);
     await page
       .waitForFunction(
-        () => document.body.innerText.includes("Hey,"),
+        () => document.body.innerText.includes("My Profile"),
         { timeout: 15_000 }
       )
       .catch(() => null);

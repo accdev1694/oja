@@ -1,4 +1,5 @@
 import React from "react";
+import { displayCategory } from "@/lib/text/displayFormat";
 import { View, Text, TouchableOpacity } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -20,7 +21,7 @@ export function PantryPickItem({ item, selectedIds, onToggle }: PantryPickItemPr
   if ("isCategoryHeader" in item && item.isCategoryHeader) {
     return (
       <View style={styles.categoryHeader}>
-        <Text style={styles.categoryTitle}>{item.category}</Text>
+        <Text style={styles.categoryTitle}>{displayCategory(item.category)}</Text>
         <View style={styles.categoryCountBadge}>
           <Text style={styles.categoryCount}>{item.count}</Text>
         </View>

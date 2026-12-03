@@ -341,7 +341,7 @@ export class OnboardingPage {
         .isVisible({ timeout: 1000 })
         .catch(() => false)) ||
       (await this.page
-        .getByText("Oloche's Lists")
+        .getByText("Shopping Lists")
         .isVisible({ timeout: 500 })
         .catch(() => false)) ||
       (await this.page

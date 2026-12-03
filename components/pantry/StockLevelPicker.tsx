@@ -95,7 +95,7 @@ export function StockLevelPicker({
             size={16}
             color="#FF6B6B"
           />
-          <Text style={styles.removeButtonText}>Remove from Stock</Text>
+          <Text style={styles.removeButtonText}>Remove from Pantry</Text>
         </TouchableOpacity>
       )}
 

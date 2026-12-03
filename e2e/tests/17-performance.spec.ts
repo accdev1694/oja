@@ -209,7 +209,7 @@ test.describe("17. Performance Testing", () => {
     await waitForConvex(page, 3000);
 
     await page
-      .waitForFunction(() => document.body.innerText.includes("Hey,"), {
+      .waitForFunction(() => document.body.innerText.includes("My Profile"), {
         timeout: 15_000,
       })
       .catch(() => null);
@@ -218,7 +218,7 @@ test.describe("17. Performance Testing", () => {
 
     // Profile greeting visible
     await expect(
-      page.getByText("Hey,", { exact: false }).first()
+      page.getByText("My Profile", { exact: false }).first()
     ).toBeVisible();
 
     // Quick stats should be rendered (data from multiple features)

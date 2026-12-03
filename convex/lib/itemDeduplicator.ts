@@ -7,6 +7,7 @@ export interface ListItemInput {
   size?: string;
   unit?: string;
   estimatedPrice?: number;
+  priceSource?: "personal" | "crowdsourced" | "ai" | "manual";
 }
 
 export interface DeduplicationResult {

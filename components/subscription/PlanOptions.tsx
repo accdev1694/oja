@@ -80,25 +80,25 @@ interface PlanOption {
 export function PlanOptionsList({
   plans,
   subscription,
-  isPremium,
+  isPaying,
   checkoutLoading,
   onCheckout,
 }: {
   plans: PlanOption[];
   subscription: { plan?: string; status?: string } | null | undefined;
-  isPremium: boolean;
+  isPaying: boolean;
   checkoutLoading: string | null;
   onCheckout: (planId: "premium_monthly" | "premium_annual") => void;
 }) {
   return (
     <AnimatedSection animation="fadeInDown" duration={400} delay={300}>
       <Text style={styles.sectionTitle}>
-        {isPremium ? "Change Plan" : "Choose a Plan"}
+        {isPaying ? "Change Plan" : "Choose a Plan"}
       </Text>
       {plans
         .filter((p) => p.id !== "free")
         .map((plan) => {
-          const isCurrentPlan = plan.id === subscription?.plan && subscription?.status === "active";
+          const isCurrentPlan = isPaying && plan.id === subscription?.plan;
           const isLoading = checkoutLoading === plan.id;
           return (
             <GlassCard
@@ -145,7 +145,7 @@ export function PlanOptionsList({
                   loading={isLoading}
                   style={styles.checkoutButton}
                 >
-                  {isPremium ? "Switch Plan" : "Subscribe"}
+                  {isPaying ? "Switch Plan" : "Subscribe"}
                 </GlassButton>
               )}
               {isCurrentPlan && (

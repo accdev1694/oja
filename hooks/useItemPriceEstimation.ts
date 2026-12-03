@@ -1,18 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 
 interface UseItemPriceEstimationOptions {
   itemName: string;
-  listUserId?: Id<"users">;
   itemVariants: unknown[] | undefined;
   setNewItemPrice: (price: string) => void;
 }
 
 export function useItemPriceEstimation({
   itemName,
-  listUserId,
   itemVariants,
   setNewItemPrice,
 }: UseItemPriceEstimationOptions) {
@@ -20,6 +17,7 @@ export function useItemPriceEstimation({
 
   const [isEstimatingPrice, setIsEstimatingPrice] = useState(false);
   const userHasTypedPrice = useRef(false);
+  const inFlight = useRef<{ name: string; done: Promise<unknown> } | null>(null);
 
   const trimmedName = itemName.trim();
 
@@ -41,8 +39,7 @@ export function useItemPriceEstimation({
   useEffect(() => {
     if (
       trimmedName.length < 2 ||
-      isEstimatingPrice ||
-      !listUserId
+      isEstimatingPrice
     ) return;
 
     if (priceEstimate === undefined || itemVariants === undefined) return;
@@ -50,13 +47,16 @@ export function useItemPriceEstimation({
     if (priceEstimate !== null || (itemVariants && itemVariants.length > 0)) return;
 
     setIsEstimatingPrice(true);
-    estimateItemPrice({
+    const done = estimateItemPrice({
       itemName: trimmedName,
-      userId: listUserId!,
     })
       .catch(console.error)
-      .finally(() => setIsEstimatingPrice(false));
-  }, [itemName, priceEstimate, itemVariants, listUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+      .finally(() => {
+        inFlight.current = null;
+        setIsEstimatingPrice(false);
+      });
+    inFlight.current = { name: trimmedName.toLowerCase(), done };
+  }, [itemName, priceEstimate, itemVariants]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markUserTypedPrice = () => {
     userHasTypedPrice.current = true;
@@ -66,7 +66,12 @@ export function useItemPriceEstimation({
     userHasTypedPrice.current = false;
   };
 
+  /** The estimate still running for this name, if any */
+  const pendingEstimate = (name: string) =>
+    inFlight.current?.name === name.trim().toLowerCase() ? inFlight.current.done : undefined;
+
   return {
+    pendingEstimate,
     priceEstimate,
     isEstimatingPrice,
     markUserTypedPrice,

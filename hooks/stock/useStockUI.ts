@@ -1,3 +1,4 @@
+import type { Id } from "@/convex/_generated/dataModel";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { useState, useCallback, useRef, useEffect, startTransition } from "react";
@@ -176,6 +177,7 @@ export function useStockUI(
   const [addToListItem, setAddToListItem] = useState<{
     name: string;
     lastPrice?: number;
+    pantryItemId?: Id<"pantryItems">;
   } | null>(null);
 
   const handleCloseListPicker = useCallback(() => {

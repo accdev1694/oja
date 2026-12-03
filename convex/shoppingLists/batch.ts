@@ -5,6 +5,7 @@ import { canCreateList } from "../lib/featureGating";
 import { trackActivity } from "../lib/analytics";
 import { resolveVariantWithPrice, PriceSource } from "../lib/priceResolver";
 import { deduplicateItems, ListItemInput } from "../lib/itemDeduplicator";
+import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 
 export const createFromMultipleLists = mutation({
@@ -48,6 +49,7 @@ export const createFromMultipleLists = mutation({
           size: i.size,
           unit: i.unit,
           estimatedPrice: i.estimatedPrice,
+          priceSource: i.priceSource,
         })),
       });
     }
@@ -72,13 +74,13 @@ export const createFromMultipleLists = mutation({
 
     for (const item of result.items) {
       let price = item.estimatedPrice;
-      let source: PriceSource | "manual" | undefined = "personal";
-      let confidence = 1.0;
+      let source: PriceSource | "manual" = item.priceSource ?? "ai";
+      let confidence = source === "ai" ? 0.5 : 1.0;
 
       try {
         const variantResult = await resolveVariantWithPrice(ctx, item.name, primaryStoreId || "", user._id);
-        if (variantResult) {
-          price = variantResult.price ?? undefined;
+        if (variantResult && variantResult.price !== null) {
+          price = variantResult.price;
           source = variantResult.priceSource;
           confidence = variantResult.confidence;
         }
@@ -89,6 +91,11 @@ export const createFromMultipleLists = mutation({
       // Re-clean on batch copy — source lists may contain rows with
       // bare-number sizes ("250" + "g") from before canonicalisation. Rule #13.
       const cleanedBatchItem = cleanItemForStorage(item.name, item.size, item.unit);
+      if (price === undefined) {
+        price = getEmergencyPriceEstimate(item.name, item.category).price;
+        source = "ai";
+        confidence = 0.3;
+      }
       await ctx.db.insert("listItems", {
         listId: newListId,
         userId: user._id,

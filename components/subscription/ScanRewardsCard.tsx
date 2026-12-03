@@ -71,6 +71,10 @@ export function ScanRewardsCard({
           </View>
         </View>
 
+        <Text style={styles.tierExplainer}>
+          Scan more receipts to move up from Bronze to Silver, Gold and Platinum; on Premium, higher tiers earn more points.
+        </Text>
+
         {/* Tier Progress */}
         {pointsBalance.nextTierInfo?.nextTier && pointsBalance.nextTierInfo.scansToNextTier > 0 && (
           <View style={styles.tierProgress}>
@@ -219,6 +223,11 @@ const styles = StyleSheet.create({
   lifetimeScansText: {
     ...typography.labelSmall,
     color: colors.text.tertiary,
+  },
+  tierExplainer: {
+    ...typography.bodySmall,
+    color: colors.text.tertiary,
+    marginBottom: spacing.sm,
   },
   tierProgress: { marginBottom: spacing.sm },
   tierProgressBar: {

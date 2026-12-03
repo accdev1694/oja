@@ -6,6 +6,7 @@
  */
 
 import { parseSize } from "./sizeUtils";
+import { hasQualifierConflict } from "./itemQualifiers";
 
 /**
  * Normalize an item name for comparison.
@@ -148,6 +149,9 @@ export function isDuplicateItemName(name1: string, name2: string): boolean {
 
   // Exact normalized match (catches plurals, articles, case)
   if (norm1 === norm2) return true;
+
+  // "Oat milk" and "whole milk" are different products however alike they look
+  if (hasQualifierConflict(name1, name2)) return false;
 
   // Substring containment (e.g. "chicken breast" vs "chicken breasts" after normalize)
   // Only if the shorter string is meaningful (> 3 chars)
