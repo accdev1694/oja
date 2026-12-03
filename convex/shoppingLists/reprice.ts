@@ -38,6 +38,7 @@ export interface RepriceResult {
   updated: number;
   total: number;
   withoutPriceData: number;
+  sizesChanged: number;
 }
 
 /**
@@ -69,6 +70,7 @@ export async function repriceListForStore(
 
   let updated = 0;
   let withoutPriceData = 0;
+  let sizesChanged = 0;
   for (const item of items) {
     // Bought items keep what they cost; typed prices are the user's
     if (item.isChecked || item.priceOverride === true || item.priceSource === "manual") continue;
@@ -128,11 +130,13 @@ export async function repriceListForStore(
       }
     }
 
-    if (matchedPrice === null && availableSizes.length > 0) {
-      const cheapest = [...availableSizes].sort((a, b) => a.price - b.price)[0];
-      matchedSize = cheapest.size;
-      matchedPrice = cheapest.price;
-      sizeChanged = true;
+    // An item with no size takes the store's lowest price, but gains no size
+    if (!targetSize) matchedPrice = Math.min(...availableSizes.map((s) => s.price));
+
+    // No comparable size there: leave the item as it is rather than guess one
+    if (matchedPrice === null) {
+      withoutPriceData++;
+      continue;
     }
 
     const updates: Record<string, unknown> = { updatedAt: Date.now() };
@@ -144,8 +148,10 @@ export async function repriceListForStore(
     if (sizeChanged && matchedSize) {
       if (!item.originalSize) updates.originalSize = item.size;
       updates.size = matchedSize;
-      const unit = availableSizes.find((s) => s.size === matchedSize)?.unit;
-      if (unit) updates.unit = unit;
+      const unit = availableSizes.find((s) => s.size === matchedSize)?.unit
+        ?? cleanItemForStorage(item.name, matchedSize).unit;
+      updates.unit = unit;
+      sizesChanged++;
     } else if (isSwitchingBackToOriginal && item.originalSize) {
       updates.size = item.originalSize;
       const unit = cleanItemForStorage(item.name, item.originalSize).unit;
@@ -156,5 +162,5 @@ export async function repriceListForStore(
     if (Object.keys(updates).length > 1) await ctx.db.patch(item._id, updates);
   }
 
-  return { updated, total: items.length, withoutPriceData };
+  return { updated, total: items.length, withoutPriceData, sizesChanged };
 }

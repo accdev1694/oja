@@ -103,7 +103,7 @@ describe("switchStore result", () => {
       { l1: { _id: "l1", status: "active", normalizedStoreId: "asda" } }
     );
     const res = await (switchStore as unknown as Handler)(ctx, { listId: "l1", newStore: "tesco" });
-    expect(res).toEqual({ success: true, updated: 0, total: 2, withoutPriceData: 2 });
+    expect(res).toEqual({ success: true, updated: 0, total: 2, withoutPriceData: 2, sizesChanged: 0 });
   });
 });
 

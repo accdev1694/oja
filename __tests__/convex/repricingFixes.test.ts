@@ -96,10 +96,20 @@ describe("header store switch", () => {
     const { ctx, patch } = makeCtx({ users, listItems, currentPrices }, { l1: list });
     const res = await (setStore as unknown as Handler)(ctx, { id: "l1", normalizedStoreId: "tesco" });
 
-    expect(res).toEqual({ storeName: "Tesco", repriced: { updated: 1, total: 3, withoutPriceData: 0 } });
+    expect(res).toEqual({ storeName: "Tesco", repriced: { updated: 1, total: 3, withoutPriceData: 0, sizesChanged: 0 } });
     expect(patch.mock.calls.map((c) => c[0])).toEqual(["i1", "l1"]);
     expect(patch.mock.calls[0][1]).toMatchObject({ estimatedPrice: 1.1, priceSource: "crowdsourced" });
     expect(patch.mock.calls[1][1].storeSegments).toHaveLength(1);
+  });
+
+  it("keeps an item's size when the new store has nothing comparable", async () => {
+    const list = { _id: "l1", status: "active", normalizedStoreId: "asda", storeSegments: [] };
+    const sized = [{ _id: "i9", name: "Milk", size: "6 pints", unit: "pint", estimatedPrice: 2 }];
+    const rows = [{ ...currentPrices[0], size: "1 pint", unit: "pint" }];
+    const { ctx, patch } = makeCtx({ users, listItems: sized, currentPrices: rows }, { l1: list });
+    const res = await (setStore as unknown as Handler)(ctx, { id: "l1", normalizedStoreId: "tesco" });
+    expect(res).toMatchObject({ repriced: { updated: 0, withoutPriceData: 1, sizesChanged: 0 } });
+    expect(patch.mock.calls.map((c) => c[0])).toEqual(["l1"]);
   });
 
   it("says how many prices changed, or that there is no data yet", () => {

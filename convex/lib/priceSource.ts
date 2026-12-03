@@ -5,10 +5,11 @@ export type ListPriceSource = "personal" | "crowdsourced" | "ai" | "manual";
 /**
  * Map a pantry row's free-form priceSource to the listItems union. Only paid,
  * receipt and user-typed prices are trusted; anything else is an estimate.
- * "shopping_list" is the older restock label, which did not record the origin.
+ * The older "shopping_list" restock label did not record the origin, so it is
+ * treated as an estimate.
  */
 export function listSourceFromPantry(pantrySource: string | undefined): ListPriceSource {
-  if (pantrySource === "receipt" || pantrySource === "personal" || pantrySource === "shopping_list") {
+  if (pantrySource === "receipt" || pantrySource === "personal") {
     return "personal";
   }
   if (pantrySource === "user" || pantrySource === "manual") return "manual";

@@ -110,12 +110,12 @@ describe("pantry price origin", () => {
     expect(patch.mock.calls[1][1]).toMatchObject({ lastPrice: 3, priceSource: "personal" });
   });
 
-  it("does not turn an older ticked-item price into an AI one on bulk add", async () => {
+  it("treats an older ticked-item price of unknown origin as an estimate", async () => {
     const { ctx, inserts } = makeCtx(
       { users },
       { p1: { _id: "p1", userId: "u1", name: "Hummus", category: "Other", lastPrice: 2, priceSource: "shopping_list" } }
     );
     await (addFromPantryBulk as unknown as Handler)(ctx, { listId: "l1", pantryItemIds: ["p1"] });
-    expect(inserts[0].priceSource).toBe("personal");
+    expect(inserts[0].priceSource).toBe("ai");
   });
 });
