@@ -43,3 +43,26 @@ export function sanitizeReceiptItems(raw: unknown[]): ParsedReceiptItem[] {
     }];
   });
 }
+
+// Limits enforced by validateReceiptInput in receipts/core.ts
+const MAX_TEXT = 500;
+const MAX_AMOUNT = 100000;
+
+const bounded = (value: unknown) => {
+  const parsed = amount(value);
+  return parsed !== undefined && parsed >= 0 && parsed <= MAX_AMOUNT ? parsed : undefined;
+};
+
+/** The same for the store, date and money fields around the items. */
+export function sanitizeReceiptHeader(raw: Record<string, unknown>) {
+  const total = bounded(raw.total) ?? 0;
+  const date = text(raw.purchaseDate);
+  return {
+    storeName: text(raw.storeName)?.slice(0, MAX_TEXT) ?? "Unknown Store",
+    storeAddress: text(raw.storeAddress)?.slice(0, MAX_TEXT) ?? "",
+    purchaseDate: date && !Number.isNaN(Date.parse(date)) ? date : new Date().toISOString().split("T")[0],
+    total,
+    subtotal: bounded(raw.subtotal) ?? total,
+    tax: bounded(raw.tax) ?? 0,
+  };
+}

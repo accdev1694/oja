@@ -2,7 +2,7 @@ import { getFallbackItems, mergeSeedItems, type SeedItem } from "../../convex/ai
 import { WEST_AFRICAN } from "../../convex/lib/cuisineFoodsData";
 import { normalizeCategory } from "../../convex/lib/categoryNormalizer";
 import { newPantryItems, seedItemKey } from "../../convex/lib/seedDedupe";
-import { sanitizeReceiptItems } from "../../convex/lib/receiptItems";
+import { sanitizeReceiptHeader, sanitizeReceiptItems } from "../../convex/lib/receiptItems";
 import { isDuplicateItem } from "../../convex/lib/fuzzyMatch";
 
 const aiItems = (count: number, source: "local" | "cultural"): SeedItem[] =>
@@ -78,5 +78,21 @@ describe("sanitizeReceiptItems", () => {
     expect(sanitizeReceiptItems([null, { name: null }, { name: "Eggs", quantity: 2, unitPrice: null, totalPrice: "£4.00" }])).toEqual([
       { name: "Eggs", quantity: 2, unitPrice: 2, totalPrice: 4 },
     ]);
+  });
+});
+
+describe("sanitizeReceiptHeader", () => {
+  it("replaces header values the save would reject", () => {
+    const header = sanitizeReceiptHeader({
+      storeName: { name: "Tesco" }, storeAddress: ["1 High St"], purchaseDate: "29/01/2026",
+      total: -1.15, subtotal: 5012345678900, tax: null,
+    });
+    expect(header).toMatchObject({ storeName: "Unknown Store", storeAddress: "", total: 0, subtotal: 0, tax: 0 });
+    expect(Date.parse(header.purchaseDate)).not.toBeNaN();
+  });
+
+  it("keeps good values", () => {
+    const good = { storeName: "Tesco", storeAddress: "1 High St", purchaseDate: "2026-12-03", total: 11, subtotal: 10, tax: 1 };
+    expect(sanitizeReceiptHeader(good)).toEqual(good);
   });
 });
