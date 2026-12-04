@@ -73,7 +73,7 @@ export default function ConfirmReceiptScreen() {
 
   // ── Derived values ──────────────────────────────────────────────────
   const lowConfidenceCount = useMemo(() => editedItems.filter((i) => i.confidence && i.confidence < 70).length, [editedItems]);
-  const { subtotal, discount, tax, total } = useMemo(() => {
+  const { subtotal, discount, total } = useMemo(() => {
     const basis = { items: receipt?.items ?? [], total: receipt?.total ?? 0, tax: receipt?.tax, discounts: receipt?.details?.discounts };
     return receiptTotals(basis, editedItems);
   }, [editedItems, receipt]);
@@ -186,7 +186,6 @@ export default function ConfirmReceiptScreen() {
         <GlassCard variant="bordered" accentColor={colors.accent.primary} style={s.section}>
           <View style={s.totalRow}><Text style={s.totalLabel}>Subtotal:</Text><Text style={s.totalValue}>{"\u00A3"}{subtotal.toFixed(2)}</Text></View>
           {discount > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Discounts:</Text><Text style={s.totalValue}>-{"\u00A3"}{discount.toFixed(2)}</Text></View>}
-          {tax > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Tax:</Text><Text style={s.totalValue}>{"\u00A3"}{tax.toFixed(2)}</Text></View>}
           <View style={[s.totalRow, s.grandTotal]}><Text style={s.grandTotalLabel}>Total:</Text><Text style={s.grandTotalValue}>{"\u00A3"}{total.toFixed(2)}</Text></View>
         </GlassCard>
 

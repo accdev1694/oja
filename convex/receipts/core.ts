@@ -104,7 +104,8 @@ export const create = mutation({
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     const cleanedItems = args.items ? cleanReceiptItems(args.items) : [];
 
-    const reading = await takeReading(ctx, user._id, args.imageStorageId);
+    const reading = isCompleted ? await takeReading(ctx, user._id, args.imageStorageId) : undefined;
+    const photoHash = reading?.imageHash ?? args.imageHash;
 
     const receiptId = await ctx.db.insert("receipts", {
       userId: user._id,
@@ -120,14 +121,14 @@ export const create = mutation({
       processingStatus: isCompleted ? "completed" : "pending",
       purchaseDate: args.purchaseDate || now,
       imageQuality: args.imageQuality,
-      imageHash: reading?.imageHash ?? args.imageHash,
+      imageHash: photoHash,
       createdAt: now,
       ...(args.isAdminSeed && { isAdminSeed: true }),
     });
 
     // Award points when receipt is created directly as completed with imageHash
-    if (isCompleted && args.imageHash) {
-      const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, reading?.imageHash ?? args.imageHash, reading, cleanedItems);
+    if (isCompleted && photoHash) {
+      const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, photoHash, reading, cleanedItems);
       if (!isNewPhoto) return receiptId;
 
       await enrichGlobalFromReceipt(ctx as MutationCtx, {

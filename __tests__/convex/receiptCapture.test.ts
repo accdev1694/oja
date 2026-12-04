@@ -28,7 +28,7 @@ describe("totals", () => {
   const items = [{ totalPrice: 10 }, { totalPrice: 3.9 }];
 
   it("does not add VAT to a saved receipt whose items already reach the total", () => {
-    expect(receiptTotals({ items, total: 13.9, tax: 1.88 }, items)).toMatchObject({ tax: 0, total: 13.9 });
+    expect(receiptTotals({ items, total: 13.9, tax: 1.88 }, items)).toMatchObject({ total: 13.9 });
   });
 
   it("takes discounts off, including for an app that forgot them", () => {
@@ -36,6 +36,11 @@ describe("totals", () => {
     expect(receiptTotals(basis, items)).toMatchObject({ discount: 1, total: 12.9 });
     expect(correctClientTotal(basis, items, 13.9)).toBe(12.9);
     expect(correctClientTotal(basis, items, 12.9)).toBe(12.9);
+  });
+
+  it("never adds stored VAT, even when a line was missed", () => {
+    const basis = { items: [{ totalPrice: 8 }], total: 10, tax: 1.67 };
+    expect(correctClientTotal(basis, [{ totalPrice: 8 }, { totalPrice: 2 }], 11.67)).toBe(10);
   });
 
   it("stops an older app adding stored VAT again", () => {

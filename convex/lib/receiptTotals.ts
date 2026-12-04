@@ -20,21 +20,19 @@ const same = (a: number, b: number) => Math.abs(a - b) < 0.015;
 const pence = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Discounts are only taken off, and tax only added, when the saved receipt shows
- * that is how its numbers add up.
+ * VAT is never added: it is inside the till prices, including on older receipts
+ * that stored it separately. Discounts are only taken off when the saved receipt
+ * shows that is how its numbers add up.
  */
 export function receiptTotals(basis: TotalsBasis, edited: Line[]) {
   const before = sum(basis.items.map((i) => i.totalPrice));
   const discountSum = sum((basis.discounts ?? []).map((d) => d.amount));
   const discount = discountSum > 0 && same(before - discountSum, basis.total) ? discountSum : 0;
-  const taxIncluded = same(before - discount, basis.total);
-  const tax = taxIncluded ? 0 : basis.tax ?? 0;
   const subtotal = sum(edited.map((i) => i.totalPrice));
   return {
     subtotal: pence(subtotal),
     discount: pence(discount),
-    tax: pence(tax),
-    total: pence(Math.max(0, subtotal - discount + tax)),
+    total: pence(Math.max(0, subtotal - discount)),
   };
 }
 
