@@ -24,7 +24,7 @@ Uses a **development client**, NOT Expo Go. Metro bundles JS; the APK contains n
 
 - Native modules require APK rebuild: `npx expo run:android` or `eas build --profile development --platform android`
 - Use `SafeKeyboardProvider`/`SafeKeyboardAwareScrollView` from `lib/keyboard/safeKeyboardController.tsx` (fallback if native module unlinked)
-- **Windows:** `android/app/build.gradle` uses `buildStagingDirectory = file("C:/b")` to avoid 260-char path limit
+- **Windows:** `android/` is generated, never commit it (EAS builds fail on a partial one). If a local build hits the 260-char path limit, set `buildStagingDirectory = file("C:/b")` in the generated `android/app/build.gradle`
 
 ## Architecture
 
