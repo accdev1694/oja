@@ -103,8 +103,7 @@ async function hasAlreadyEarned(
   userId: Id<"users">,
   receipt: OcrData
 ): Promise<boolean> {
-  if (!receipt.purchaseDate) return false;
-  const dayStart = Date.parse(dayKey(receipt.purchaseDate));
+  const dayStart = Date.parse(dayKey(receipt.purchaseDate ?? 0));
   const sameDay = await ctx.db
     .query("receiptHashes")
     .withIndex("by_user_and_date", (q) =>
@@ -139,6 +138,12 @@ export async function validateReceiptData(
   // 1. OCR Confidence
   if (ocrData.imageQuality != null && ocrData.imageQuality < 70) {
     flags.push("low_confidence");
+  }
+
+  // Shop, date and total are what a repeat photo is recognised by
+  if (!ocrData.purchaseDate || !ocrData.total || !ocrData.storeName || ocrData.storeName === "Unknown Store") {
+    flags.push("unreadable");
+    return { isValid: false, flags, reason: "The shop, date and total must all be readable to earn points." };
   }
 
   // 2. Date validation

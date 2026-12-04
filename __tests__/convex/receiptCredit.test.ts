@@ -44,4 +44,14 @@ describe("receipt points rules", () => {
   it("does not count refused photos towards the daily limit", async () => {
     expect((await validate([receipt("a", 5), receipt("b", 7, false)], 9)).isValid).toBe(true);
   });
+
+  it.each([
+    ["shop", { storeName: "Unknown Store" }],
+    ["date", { purchaseDate: NaN }],
+    ["total", { total: 0 }],
+  ])("earns nothing when the %s could not be read", async (_field, missing) => {
+    const ocr = { storeName: "Tesco", total: 9, purchaseDate: DATE, ...missing };
+    const result = await validateReceiptData({} as never, "user" as never, "hash", ocr);
+    expect(result.flags).toContain("unreadable");
+  });
 });

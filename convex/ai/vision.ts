@@ -78,11 +78,11 @@ Do NOT attempt to guess or fabricate items from a low-quality image.
 Otherwise, extract:
 1. Store name (if unclear, use "Unknown Store")
 2. Store address (if visible, otherwise omit)
-3. Purchase date (in ISO format YYYY-MM-DD, or use today's date if unclear)
+3. Purchase date (in ISO format YYYY-MM-DD, or null if you cannot read it. UK receipts print day first)
 4. All items with:
-   - Item name: Concise but descriptive product name, MAX 30 CHARACTERS. FORMAT: "{size} {descriptor} {product type}". SIZE/QUANTITY COMES FIRST, then a key descriptor if useful, then WHAT THE PRODUCT IS. CRITICAL RULES: (a) NEVER use just a brand name — always describe what the product IS (e.g., "Merevale 12" MUST become "12pk Medium Eggs", "Yeo Valley" MUST become "500g Natural Yoghurt"). (b) DROP all brand/own-label names (Tesco, Asda, Aldi, Merevale, Hearty Food Co, etc.) UNLESS the brand IS the product identity (e.g., "Coke Zero", "PG Tips", "Marmite"). (c) KEEP useful descriptors: size (medium/large), type (whole/semi-skimmed), style (free-range/organic). (d) If the receipt shows a size, include it first. If not printed, estimate the standard UK size. Examples: "12pk Medium Eggs", "2pt Semi-Skimmed Milk", "500g Chicken Breast", "800g Wholemeal Bread", "400g Baked Beans", "2L Coke Zero", "80pk PG Tips Tea Bags", "6pk Free Range Eggs".
-   - Size: The size/weight value separately (e.g., "2L", "500g", "6 pack"). Estimate standard UK size if not on receipt.
-   - Unit: Unit of measurement (e.g., "L", "g", "pack", "pint"). Estimate from size.
+   - Item name: The product as printed, MAX 45 CHARACTERS, keeping everything that tells one product from another because it changes the price: brand (e.g. "Dove", "Colgate"), range, variant, flavour, scent and type (e.g. "Dove Body Wash Velvet Glow", "Colgate Triple Action Toothpaste", "Sea Salt Crackers"). If the printed line is cut off, complete the word. Put any printed size first (e.g. "450ml Sandwich Box"). Never use just a brand name: say what the product IS. Drop only supermarket own-label names (Tesco, Asda, Merevale, Hearty Food Co, etc.), product codes and till markers.
+   - Size: The size/weight value separately (e.g., "2L", "500g", "6 pack"). null if no size is printed.
+   - Unit: Unit of measurement (e.g., "L", "g", "pack", "pint"). null if size is null.
    - Quantity: Number of units purchased (default to 1). Handle "2 x £2.19" as quantity: 2.
    - Unit price (price per single unit)
    - Total price for that line item

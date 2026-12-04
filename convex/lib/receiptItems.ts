@@ -57,12 +57,14 @@ const bounded = (value: unknown) => {
 export function sanitizeReceiptHeader(raw: Record<string, unknown>) {
   const total = bounded(raw.total) ?? 0;
   const date = text(raw.purchaseDate);
+  // UK till prices already include VAT. The app adds "tax" on top of the items,
+  // so report none. A date that could not be read stays empty: it earns nothing.
   return {
     storeName: text(raw.storeName)?.slice(0, MAX_TEXT) ?? "Unknown Store",
     storeAddress: text(raw.storeAddress)?.slice(0, MAX_TEXT) ?? "",
-    purchaseDate: date && !Number.isNaN(Date.parse(date)) ? date : new Date().toISOString().split("T")[0],
+    purchaseDate: date && !Number.isNaN(Date.parse(date)) ? date : "",
     total,
-    subtotal: bounded(raw.subtotal) ?? total,
-    tax: bounded(raw.tax) ?? 0,
+    subtotal: total,
+    tax: 0,
   };
 }

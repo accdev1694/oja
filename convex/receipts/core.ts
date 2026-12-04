@@ -202,7 +202,7 @@ export const create = mutation({
         imageHash: args.imageHash,
         receiptId,
         storeName: args.storeName,
-        receiptDate: args.purchaseDate,
+        receiptDate: args.purchaseDate || undefined,
         totalAmount: args.total,
         ocrConfidence: args.imageQuality,
         firstSeenAt: now,
