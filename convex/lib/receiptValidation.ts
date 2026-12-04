@@ -2,6 +2,7 @@
 import { getTierFromScans, checkFeatureAccess, getMaxEarningScans } from "./featureGating";
 import { GenericMutationCtx } from "convex/server";
 import { DataModel, Id } from "../_generated/dataModel";
+import { normalizeStoreName } from "./stores/normalization";
 
 // Generate SHA-256 hash from ArrayBuffer
 export async function generateImageHash(arrayBuffer: ArrayBuffer): Promise<string> {
@@ -64,7 +65,31 @@ export interface ValidationResult {
   reason?: string;
 }
 
+interface ReceiptIdentity {
+  storeName?: string;
+  total?: number;
+  purchaseDate?: string | number;
+}
+
+const MAX_SCANS_PER_DAY = 2;
+
+const storeKey = (name?: string) =>
+  normalizeStoreName(name ?? "") ?? (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const dayKey = (date: string | number) => new Date(date).toISOString().slice(0, 10);
+
+/** The same paper receipt photographed again: same shop, day and total. */
+export function isSameReceipt(a: ReceiptIdentity, b: ReceiptIdentity): boolean {
+  if (!a.total || !b.total || !a.purchaseDate || !b.purchaseDate) return false;
+  return (
+    Math.abs(a.total - b.total) < 0.01 &&
+    dayKey(a.purchaseDate) === dayKey(b.purchaseDate) &&
+    storeKey(a.storeName) === storeKey(b.storeName)
+  );
+}
+
 interface OcrData {
+  /** The receipt being validated, already saved, so it is not counted against itself */
+  receiptId?: Id<"receipts">;
   imageQuality?: number;
   purchaseDate?: string | number;
   storeName?: string;
@@ -137,21 +162,29 @@ export async function validateReceiptData(
     .filter((q) => q.eq(q.field("userId"), userId))
     .collect();
     
-  if (todayScans.length >= 2) { // Max 2 per day to prevent spam
+  const earlierToday = todayScans.filter((scan) => scan._id !== ocrData.receiptId);
+  if (earlierToday.length >= MAX_SCANS_PER_DAY) {
     isValid = false;
-    reason = "Daily receipt scanning limit reached (max 2 per day).";
+    reason = `Daily receipt scanning limit reached (max ${MAX_SCANS_PER_DAY} per day).`;
     flags.push("rate_limited");
     return { isValid, flags, reason };
   }
 
-  // 6. Pattern Detection
+  // 6. Recent receipts, for the checks below
   const recentScans = await ctx.db
     .query("receipts")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .order("desc")
-    .take(10);
-    
-  if (detectAnomalousPattern(recentScans, ocrData)) {
+    .take(50);
+  const earlier = recentScans.filter((scan) => scan._id !== ocrData.receiptId);
+
+  // 7. A receipt that has already earned cannot earn again from a new photo
+  if (earlier.some((scan) => scan.earnedPoints && isSameReceipt(scan, ocrData))) {
+    flags.push("duplicate_receipt");
+    return { isValid: false, flags, reason: "This receipt has already earned points." };
+  }
+
+  if (detectAnomalousPattern(earlier.slice(0, 10), ocrData)) {
     flags.push("anomalous_pattern");
   }
 

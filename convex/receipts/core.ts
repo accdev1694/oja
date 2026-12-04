@@ -157,7 +157,6 @@ export const create = mutation({
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
-
     const now = Date.now();
     const finalStoreName = args.storeName || "Unknown Store";
 
@@ -212,6 +211,7 @@ export const create = mutation({
 
       // Now validate (hash is already recorded, no race)
       const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
+        receiptId,
         storeName: args.storeName,
         total: args.total ?? 0,
         purchaseDate: args.purchaseDate,
@@ -285,7 +285,6 @@ export const update = mutation({
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
-
     const updates: Record<string, unknown> = {};
     if (args.storeName !== undefined) {
       updates.storeName = args.storeName;
@@ -332,9 +331,10 @@ export const update = mutation({
 
       // Now validate (hash is already recorded, no race)
       const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
-        storeName: args.storeName,
+        receiptId: args.id,
+        storeName: args.storeName ?? receipt.storeName,
         total: args.total ?? receipt.total ?? 0,
-        purchaseDate: args.purchaseDate,
+        purchaseDate: args.purchaseDate ?? receipt.purchaseDate,
         items: args.items,
         imageQuality: args.imageQuality
       });
