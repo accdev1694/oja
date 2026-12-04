@@ -15,6 +15,7 @@ import { toGroceryTitleCase } from "../lib/titleCase";
 import { sanitizeReceiptHeader, sanitizeReceiptItems } from "../lib/receiptItems";
 import { sanitizeReceiptDetails } from "../lib/receiptDetails";
 import { receiptPrompt } from "./receiptPrompt";
+import { duplicateRejection } from "../receipts/duplicates";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -160,6 +161,19 @@ export const parseReceipt = action({
 
       // Kept server-side: older app builds only pass the basic fields on to the save
       const details = sanitizeReceiptDetails(parsed);
+      const duplicate = await duplicateRejection(ctx, {
+        clerkId: identity.subject,
+        imageHash,
+        storeName: header.storeName,
+        total: header.total,
+        purchaseDate: header.purchaseDate,
+        receiptNumber: details.receiptNumber,
+        purchaseTime: details.purchaseTime,
+      });
+      // The installed app shows a rejection as its message and saves nothing
+      if (duplicate) {
+        return { ...header, items: [], imageQuality, imageHash, rejection: duplicate };
+      }
       await ctx.runMutation(internal.receipts.readings.save, {
         clerkId: identity.subject,
         imageStorageId: args.storageId,
