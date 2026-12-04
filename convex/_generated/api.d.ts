@@ -182,6 +182,7 @@ import type * as pricingConfig from "../pricingConfig.js";
 import type * as receipts from "../receipts.js";
 import type * as receipts_award from "../receipts/award.js";
 import type * as receipts_core from "../receipts/core.js";
+import type * as receipts_duplicates from "../receipts/duplicates.js";
 import type * as receipts_index from "../receipts/index.js";
 import type * as receipts_processing from "../receipts/processing.js";
 import type * as receipts_readings from "../receipts/readings.js";
@@ -413,6 +414,7 @@ declare const fullApi: ApiFromModules<{
   receipts: typeof receipts;
   "receipts/award": typeof receipts_award;
   "receipts/core": typeof receipts_core;
+  "receipts/duplicates": typeof receipts_duplicates;
   "receipts/index": typeof receipts_index;
   "receipts/processing": typeof receipts_processing;
   "receipts/readings": typeof receipts_readings;
