@@ -12,6 +12,7 @@ import {
 import { metricsFromGemini } from "../lib/aiTracking";
 import type { AICallMetrics } from "../lib/aiTracking";
 import { toGroceryTitleCase } from "../lib/titleCase";
+import { sanitizeReceiptHeader, sanitizeReceiptItems } from "../lib/receiptItems";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -174,32 +175,24 @@ IMPORTANT RULES:
         };
       }
 
-      const storeName = parsed.storeName || "Unknown Store";
+      const header = sanitizeReceiptHeader(parsed);
+      const { storeName, total } = header;
       const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
-      const total = typeof parsed.total === "number" ? parsed.total : 0;
 
       const NON_PRODUCT_PATTERNS = /^(balance due|amount tendered|change|cash|card payment|subtotal|total|charity donation|carrier bag|price cut|savings|clubcard|nectar|meal deal saving|price crunch|bag charge|vat|receipt|thank you|points)/i;
-      const items = rawItems.filter((item: { name: string; totalPrice?: number; unitPrice?: number; quantity?: number }) => {
-        if (typeof item.name === "string" && NON_PRODUCT_PATTERNS.test(item.name.trim())) {
-          return false;
-        }
-        if (typeof item.totalPrice === "number" && item.totalPrice < 0) return false;
-        if (typeof item.unitPrice === "number" && item.unitPrice < 0) return false;
-        if (typeof item.quantity === "number" && item.quantity < 0) return false;
-        return true;
+      const items = sanitizeReceiptItems(rawItems.slice(0, 500)).filter((item) => {
+        if (NON_PRODUCT_PATTERNS.test(item.name)) return false;
+        return item.totalPrice >= 0 && item.unitPrice >= 0 && item.quantity >= 0;
       });
 
       for (const item of items) {
-        const itemWithConf = item as { confidence?: number; name: string };
-        if (typeof itemWithConf.confidence !== "number") {
-          itemWithConf.confidence = imageQuality >= 70 ? 75 : 40;
-        }
-        itemWithConf.name = toGroceryTitleCase(itemWithConf.name);
+        item.confidence ??= imageQuality >= 70 ? 75 : 40;
+        item.name = toGroceryTitleCase(item.name);
       }
 
       if (items.length > 0) {
         const avgItemConfidence =
-          items.reduce((sum: number, item: { confidence?: number }) => sum + (typeof item.confidence === "number" ? item.confidence : 50), 0) / items.length;
+          items.reduce((sum, item) => sum + (item.confidence ?? 50), 0) / items.length;
         if (avgItemConfidence < 45) {
           return {
             storeName,
@@ -220,7 +213,7 @@ IMPORTANT RULES:
         return {
           storeName,
           storeAddress: "",
-          purchaseDate: parsed.purchaseDate || new Date().toISOString().split("T")[0],
+          purchaseDate: header.purchaseDate,
           items: [],
           subtotal: 0,
           tax: 0,
@@ -232,13 +225,8 @@ IMPORTANT RULES:
       }
 
       return {
-        storeName,
-        storeAddress: parsed.storeAddress || "",
-        purchaseDate: parsed.purchaseDate || new Date().toISOString().split("T")[0],
+        ...header,
         items,
-        subtotal: typeof parsed.subtotal === "number" ? parsed.subtotal : total,
-        tax: typeof parsed.tax === "number" ? parsed.tax : 0,
-        total,
         imageQuality,
         imageHash,
       };

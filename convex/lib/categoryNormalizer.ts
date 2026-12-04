@@ -77,6 +77,7 @@ const ALIASES: Record<string, string> = {
 
   // Rice, Pasta & Grains variants
   "grains": "Rice, Pasta & Grains",
+  "pasta, rice & grains": "Rice, Pasta & Grains",
   "pasta": "Rice, Pasta & Grains",
   "rice": "Rice, Pasta & Grains",
   "grains & pasta": "Rice, Pasta & Grains",

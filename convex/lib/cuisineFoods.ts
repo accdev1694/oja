@@ -85,41 +85,36 @@ const CUISINE_MAP: Record<string, CuisineSeedItem[]> = {
  * Get cuisine-specific food items for the given cuisine IDs.
  * Always includes British staples as the base.
  * Deduplicates by item name (case-insensitive).
+ *
+ * Chosen cuisines come first, taken in turns, so a cap further down the line
+ * never drops them in favour of the staples or of the first cuisine picked.
  */
 export function getCuisineFoods(
   cuisineIds: string[],
   maxItems = 200
 ): Array<CuisineSeedItem & { source: "local" | "cultural" }> {
-  const seen = new Set<string>();
-  const result: Array<CuisineSeedItem & { source: "local" | "cultural" }> = [];
+  // Staples claim their names first so their price wins a duplicate
+  const seen = new Set(BRITISH.map((item) => item.name.toLowerCase()));
+  const local = BRITISH.map((item) => ({ ...item, source: "local" as const }));
 
-  // Always include British staples as "local"
-  for (const item of BRITISH) {
-    const key = item.name.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push({ ...item, source: "local" });
+  const lists = cuisineIds
+    .map((id) => id.toLowerCase().trim())
+    .filter((id) => id !== "british")
+    .map((id) => CUISINE_MAP[id] ?? []);
+
+  const cultural: Array<CuisineSeedItem & { source: "cultural" }> = [];
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.name.toLowerCase())) continue;
+      seen.add(item.name.toLowerCase());
+      cultural.push({ ...item, source: "cultural" });
     }
   }
 
-  // Add cultural items from each selected cuisine
-  for (const cuisineId of cuisineIds) {
-    const normalized = cuisineId.toLowerCase().trim();
-    if (normalized === "british") continue;
-
-    const foods = CUISINE_MAP[normalized];
-    if (!foods) continue;
-
-    for (const item of foods) {
-      const key = item.name.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push({ ...item, source: "cultural" });
-      }
-    }
-  }
-
-  return result.slice(0, maxItems);
+  const culturalRoom = Math.max(0, maxItems - local.length);
+  return [...cultural.slice(0, culturalRoom), ...local].slice(0, maxItems);
 }
 
 /**
