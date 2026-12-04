@@ -1,7 +1,9 @@
 import { getFallbackItems, mergeSeedItems, type SeedItem } from "../../convex/ai/pantry";
 import { WEST_AFRICAN } from "../../convex/lib/cuisineFoodsData";
 import { normalizeCategory } from "../../convex/lib/categoryNormalizer";
-import { seedItemKey } from "../../convex/lib/seedDedupe";
+import { newPantryItems, seedItemKey } from "../../convex/lib/seedDedupe";
+import { sanitizeReceiptItems } from "../../convex/lib/receiptItems";
+import { isDuplicateItem } from "../../convex/lib/fuzzyMatch";
 
 const aiItems = (count: number, source: "local" | "cultural"): SeedItem[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -45,6 +47,7 @@ describe("seedItemKey", () => {
     ["Whole Milk", "Coconut Milk"],
     ["Ground Coffee", "Coffee (instant)"],
     ["Palm Oil", "Groundnut Oil"],
+    ["Rice Pudding", "Pudding Rice"],
   ])("keeps %s and %s apart", (a, b) => {
     expect(seedItemKey(a)).not.toBe(seedItemKey(b));
   });
@@ -52,4 +55,28 @@ describe("seedItemKey", () => {
 
 it("merges both spellings of the rice and pasta category", () => {
   expect(normalizeCategory("Pasta, Rice & Grains")).toBe("Rice, Pasta & Grains");
+});
+
+it("keeps every chosen-cuisine food through the save, for two cuisines", () => {
+  for (const second of ["japanese", "east-african"]) {
+    const seed = getFallbackItems("United Kingdom", ["west-african", second]);
+    const saved = new Set(newPantryItems(seed, [], true, isDuplicateItem).map((item) => item.name));
+    expect(WEST_AFRICAN.filter((item) => !saved.has(item.name))).toEqual([]);
+    if (second === "east-african") expect(saved.has("Cassava Flour")).toBe(true);
+  }
+});
+
+describe("sanitizeReceiptItems", () => {
+  it("drops the nulls the receipt reader returns for unprinted sizes", () => {
+    const [milk] = sanitizeReceiptItems([
+      { name: "Milk", size: null, unit: null, category: null, quantity: null, unitPrice: 1.15, totalPrice: null, confidence: null },
+    ]);
+    expect(milk).toEqual({ name: "Milk", quantity: 1, unitPrice: 1.15, totalPrice: 1.15 });
+  });
+
+  it("works out a missing unit price and skips unusable lines", () => {
+    expect(sanitizeReceiptItems([null, { name: null }, { name: "Eggs", quantity: 2, unitPrice: null, totalPrice: "£4.00" }])).toEqual([
+      { name: "Eggs", quantity: 2, unitPrice: 2, totalPrice: 4 },
+    ]);
+  });
 });

@@ -82,8 +82,7 @@ export function mergeSeedItems(
   let room = Math.min(MAX_SEED_ITEMS, target) - chosen.size;
   return all
     .filter((item) => chosen.has(item) || (!paid.has(item) && !reserved.has(item) && room-- > 0))
-    .slice(0, MAX_SEED_ITEMS)
-    .map((item) => ({ ...item, category: normalizeCategory(item.category) }));
+    .slice(0, MAX_SEED_ITEMS);
 }
 
 export const generateHybridSeedItems = action({
@@ -149,7 +148,7 @@ export const generateHybridSeedItems = action({
           const crowdPrice = crowdPrices[normName];
           return {
             name: variant.name,
-            category: variant.category,
+            category: normalizeCategory(variant.category),
             stockLevel: "stocked" as const,
             source: "local" as const,
             estimatedPrice: crowdPrice?.price ?? variant.estimatedPrice,
@@ -218,7 +217,7 @@ export const generateHybridSeedItems = action({
           const price = typeof item.estimatedPrice === "number" && item.estimatedPrice > 0 ? item.estimatedPrice : undefined;
           return {
             name: cleanedItem.name,
-            category: String(item.category),
+            category: normalizeCategory(String(item.category)),
             defaultSize: cleanedItem.size,
             defaultUnit: cleanedItem.unit,
             estimatedPrice: price,
@@ -269,7 +268,7 @@ export function getFallbackItems(_country: string, cuisines: string[]): SeedItem
   const cuisineItems = getCuisineFoods(cuisines, 200);
   return cuisineItems.map((item) => ({
     name: item.name,
-    category: item.category,
+    category: normalizeCategory(item.category),
     stockLevel: "stocked" as const,
     source: item.source,
     estimatedPrice: item.estimatedPrice,
