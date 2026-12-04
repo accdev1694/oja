@@ -88,11 +88,11 @@ describe("sanitizeReceiptHeader", () => {
       total: -1.15, subtotal: 5012345678900, tax: null,
     });
     expect(header).toMatchObject({ storeName: "Unknown Store", storeAddress: "", total: 0, subtotal: 0, tax: 0 });
-    expect(Date.parse(header.purchaseDate)).not.toBeNaN();
+    expect(header.purchaseDate).toBe("");
   });
 
-  it("keeps good values", () => {
+  it("keeps good values and never adds VAT on top of till prices", () => {
     const good = { storeName: "Tesco", storeAddress: "1 High St", purchaseDate: "2026-12-03", total: 11, subtotal: 10, tax: 1 };
-    expect(sanitizeReceiptHeader(good)).toEqual(good);
+    expect(sanitizeReceiptHeader(good)).toEqual({ ...good, subtotal: 11, tax: 0 });
   });
 });

@@ -17,10 +17,14 @@ import { ReceiptStoreInfo } from "@/components/receipt/ReceiptStoreInfo";
 import { ReceiptWarnings } from "@/components/receipt/ReceiptWarnings";
 import { ReceiptItemsList } from "@/components/receipt/ReceiptItemsList";
 import { ReceiptSavedView } from "@/components/receipt/ReceiptSavedView";
+import { ReceiptDetailsCard } from "@/components/receipt/ReceiptDetailsCard";
+import { receiptTotals } from "@/convex/lib/receiptTotals";
+import { editItemName, editItemPrice } from "@/lib/receipts/editItem";
+import { formatItemDisplay } from "@/convex/lib/itemNameParser";
 
 interface ReceiptItem {
   name: string; quantity: number; unitPrice: number; totalPrice: number;
-  category?: string; confidence?: number;
+  category?: string; size?: string; unit?: string; confidence?: number;
 }
 
 export default function ConfirmReceiptScreen() {
@@ -69,11 +73,10 @@ export default function ConfirmReceiptScreen() {
 
   // ── Derived values ──────────────────────────────────────────────────
   const lowConfidenceCount = useMemo(() => editedItems.filter((i) => i.confidence && i.confidence < 70).length, [editedItems]);
-  const tax = receipt?.tax || 0;
-  const { subtotal, total } = useMemo(() => {
-    const sub = editedItems.reduce((s, i) => s + i.totalPrice, 0);
-    return { subtotal: sub, total: sub + tax };
-  }, [editedItems, tax]);
+  const { subtotal, discount, total } = useMemo(() => {
+    const basis = { items: receipt?.items ?? [], total: receipt?.total ?? 0, tax: receipt?.tax, discounts: receipt?.details?.discounts };
+    return receiptTotals(basis, editedItems);
+  }, [editedItems, receipt]);
   const isPartialScan = useMemo(() => {
     if (editedItems.length === 0 || !receipt) return false;
     const parsed = editedItems.reduce((s, i) => s + i.totalPrice, 0);
@@ -85,7 +88,7 @@ export default function ConfirmReceiptScreen() {
   }, [pantryItems, editValue, editingField]);
 
   // ── Item edit callbacks ─────────────────────────────────────────────
-  const openEditNameModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("name"); setEditValue(editedItems[idx].name); }, [editedItems]);
+  const openEditNameModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("name"); const i = editedItems[idx]; setEditValue(formatItemDisplay(i.name, i.size, i.unit)); }, [editedItems]);
   const openEditPriceModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("price"); setEditValue(editedItems[idx].totalPrice.toFixed(2)); }, [editedItems]);
   const handleDeleteItem = useCallback((idx: number) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setEditedItems((prev) => prev.filter((_, i) => i !== idx)); }, []);
 
@@ -101,10 +104,8 @@ export default function ConfirmReceiptScreen() {
   function closeEditModal() { setEditingItemIndex(null); setEditingField(null); setEditValue(""); }
   function saveEdit() {
     if (editingItemIndex === null) return;
-    const updated = [...editedItems];
-    if (editingField === "name") updated[editingItemIndex].name = editValue.trim();
-    else if (editingField === "price") { const p = parseFloat(editValue); if (!isNaN(p) && p > 0) { updated[editingItemIndex].totalPrice = p; updated[editingItemIndex].unitPrice = p / updated[editingItemIndex].quantity; } }
-    setEditedItems(updated); closeEditModal(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const edit = editingField === "name" ? editItemName : editItemPrice;
+    setEditedItems(editedItems.map((item, index) => (index === editingItemIndex ? edit(item, editValue) : item))); closeEditModal(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
   function saveNewItem() {
     const name = newItemName.trim(); const price = parseFloat(newItemPrice); const qty = parseInt(newItemQuantity);
@@ -184,9 +185,11 @@ export default function ConfirmReceiptScreen() {
         {/* Totals */}
         <GlassCard variant="bordered" accentColor={colors.accent.primary} style={s.section}>
           <View style={s.totalRow}><Text style={s.totalLabel}>Subtotal:</Text><Text style={s.totalValue}>{"\u00A3"}{subtotal.toFixed(2)}</Text></View>
-          {tax > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Tax:</Text><Text style={s.totalValue}>{"\u00A3"}{tax.toFixed(2)}</Text></View>}
+          {discount > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Discounts:</Text><Text style={s.totalValue}>-{"\u00A3"}{discount.toFixed(2)}</Text></View>}
           <View style={[s.totalRow, s.grandTotal]}><Text style={s.grandTotalLabel}>Total:</Text><Text style={s.grandTotalValue}>{"\u00A3"}{total.toFixed(2)}</Text></View>
         </GlassCard>
+
+        <ReceiptDetailsCard details={receipt.details} />
 
         {/* Actions */}
         <View style={s.footerActions}>

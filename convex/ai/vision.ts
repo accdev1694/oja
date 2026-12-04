@@ -1,5 +1,5 @@
 import { action } from "../_generated/server";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { v } from "convex/values";
 import {
   withAIFallbackInstrumented,
@@ -13,6 +13,8 @@ import { metricsFromGemini } from "../lib/aiTracking";
 import type { AICallMetrics } from "../lib/aiTracking";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { sanitizeReceiptHeader, sanitizeReceiptItems } from "../lib/receiptItems";
+import { sanitizeReceiptDetails } from "../lib/receiptDetails";
+import { receiptPrompt } from "./receiptPrompt";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -61,74 +63,6 @@ export const parseReceipt = action({
       const hashArray = Array.from(new Uint8Array(hashBuffer));
       const imageHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-      const receiptPrompt = `You are a receipt parser for a UK grocery shopping app. Analyse this receipt image and honestly assess what you can and cannot read.
-
-FIRST: Assess image quality STRICTLY. Score "imageQuality" from 0-100:
-- 90-100: Crystal clear, all text easily readable, sharp focus
-- 70-89: Good quality, most text readable with only minor issues
-- 50-69: Mediocre, some text readable but noticeable blur or obstruction — many items will be guesses
-- 30-49: Poor quality, most text is blurry or unreadable — DO NOT attempt to parse items
-- 0-29: Illegible, cannot make out meaningful text at all
-
-BE STRICT: if you have to guess what most item names are, the image quality is below 50. A blurry, out-of-focus, or poorly lit receipt is POOR quality even if you can make out a few words.
-
-If imageQuality < 50, you MUST return: {"imageQuality": <score>, "storeName": "Unknown Store", "items": [], "total": 0, "rejection": "Image too blurry or unclear to read reliably"}
-Do NOT attempt to guess or fabricate items from a low-quality image.
-
-Otherwise, extract:
-1. Store name (if unclear, use "Unknown Store")
-2. Store address (if visible, otherwise omit)
-3. Purchase date (in ISO format YYYY-MM-DD, or use today's date if unclear)
-4. All items with:
-   - Item name: Concise but descriptive product name, MAX 30 CHARACTERS. FORMAT: "{size} {descriptor} {product type}". SIZE/QUANTITY COMES FIRST, then a key descriptor if useful, then WHAT THE PRODUCT IS. CRITICAL RULES: (a) NEVER use just a brand name — always describe what the product IS (e.g., "Merevale 12" MUST become "12pk Medium Eggs", "Yeo Valley" MUST become "500g Natural Yoghurt"). (b) DROP all brand/own-label names (Tesco, Asda, Aldi, Merevale, Hearty Food Co, etc.) UNLESS the brand IS the product identity (e.g., "Coke Zero", "PG Tips", "Marmite"). (c) KEEP useful descriptors: size (medium/large), type (whole/semi-skimmed), style (free-range/organic). (d) If the receipt shows a size, include it first. If not printed, estimate the standard UK size. Examples: "12pk Medium Eggs", "2pt Semi-Skimmed Milk", "500g Chicken Breast", "800g Wholemeal Bread", "400g Baked Beans", "2L Coke Zero", "80pk PG Tips Tea Bags", "6pk Free Range Eggs".
-   - Size: The size/weight value separately (e.g., "2L", "500g", "6 pack"). Estimate standard UK size if not on receipt.
-   - Unit: Unit of measurement (e.g., "L", "g", "pack", "pint"). Estimate from size.
-   - Quantity: Number of units purchased (default to 1). Handle "2 x £2.19" as quantity: 2.
-   - Unit price (price per single unit)
-   - Total price for that line item
-   - Confidence: 0-100 how confident you are this item name and price are correct. Be honest — if you're guessing from blurry text, use 20-40. If clearly readable, use 80-100.
-5. Subtotal (if visible)
-6. Tax amount (if visible)
-7. Grand total (REQUIRED - extract this even if other fields are unclear)
-
-Return ONLY valid JSON in this exact format:
-{
-  "imageQuality": 85,
-  "storeName": "Store Name",
-  "storeAddress": "123 Main St",
-  "purchaseDate": "2026-01-29",
-  "items": [
-    {
-      "name": "Semi-Skimmed Milk",
-      "size": "2pt",
-      "unit": "pint",
-      "quantity": 1,
-      "unitPrice": 1.15,
-      "totalPrice": 1.15,
-      "confidence": 95
-    }
-  ],
-  "subtotal": 10.00,
-  "tax": 1.00,
-  "total": 11.00
-}
-
-IMPORTANT RULES:
-- DO NOT fabricate items you cannot read. If the image is too blurry to identify a product, skip it.
-- DO expand abbreviations to clean readable names (e.g., "Mlk" → "Milk", "ORG BNS" → "Organic Bananas")
-- DO extract size from the item description when it's printed on the receipt
-- DO NOT guess sizes — if the receipt just says "MILK" with no size, set size and unit to null
-- DO extract at least the total amount - this is the most important field
-- If an item name is partially legible, do your best but set confidence low (20-50)
-- If you can only read prices but not names, use "Unknown Item 1" etc. with low confidence
-- All prices should be numbers (not strings)
-- Quantities should be integers
-- Date must be in YYYY-MM-DD format
-- Ignore: loyalty discounts, bag charges, VAT codes (A/B/D), SKU numbers, promotional lines ("Price Crunch", "50p off")
-- EXCLUDE non-product lines: "Balance Due", "Amount Tendered", "Change", "Cash", "Card Payment", "Subtotal", "Total", "Charity Donation", "Carrier Bag", "Price Cut", "Savings", "Clubcard", "Nectar", "Meal Deal Saving"
-- EXCLUDE refund/return lines with negative prices or negative quantities — these are not purchased products
-- Only include actual product items that the customer bought and took home
-- Be HONEST about confidence — do not inflate scores. A fuzzy receipt should have low imageQuality and low item confidence.`;
 
       const { result: parsed, metrics: aiMetrics } = await withAIFallbackInstrumented(
         "parseReceipt",
@@ -224,8 +158,22 @@ IMPORTANT RULES:
         };
       }
 
+      // Kept server-side: older app builds only pass the basic fields on to the save
+      const details = sanitizeReceiptDetails(parsed);
+      await ctx.runMutation(internal.receipts.readings.save, {
+        clerkId: identity.subject,
+        imageStorageId: args.storageId,
+        imageHash,
+        imageQuality,
+        storeName: header.storeName,
+        total: header.total,
+        purchaseDate: header.purchaseDate,
+        details,
+      });
+
       return {
         ...header,
+        details,
         items,
         imageQuality,
         imageHash,

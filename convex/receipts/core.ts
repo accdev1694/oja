@@ -3,76 +3,16 @@ import { mutation, query, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { normalizeStoreName } from "../lib/storeNormalizer";
 import { toGroceryTitleCase } from "../lib/titleCase";
-import { cleanItemForStorage } from "../lib/itemNameParser";
+import { cleanReceiptItems, validateReceiptInput } from "./input";
+import { takeReading } from "./readings";
+import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
-import { validateReceiptData } from "../lib/receiptValidation";
-import { processEarnPoints } from "../points";
+import { awardScanPoints } from "./award";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
-// Input validation constants
-const MAX_ITEMS = 500;
-const MAX_STRING_LENGTH = 500;
-const MAX_PRICE = 100000; // £100,000 max
-const MIN_PRICE = 0;
-
 const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
-
-/** Clean receipt items using cleanItemForStorage (Rule #13 compliance) */
-function cleanReceiptItems(items: Array<{
-  name: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  category?: string;
-  size?: string;
-  unit?: string;
-  confidence?: number;
-}>) {
-  return items.map(item => {
-    const cleaned = cleanItemForStorage(item.name, item.size, item.unit);
-    return {
-      ...item,
-      name: cleaned.name,
-      size: cleaned.size,
-      unit: cleaned.unit,
-      // Clamp prices to valid bounds
-      unitPrice: Math.max(MIN_PRICE, Math.min(MAX_PRICE, item.unitPrice)),
-      totalPrice: Math.max(MIN_PRICE, Math.min(MAX_PRICE, item.totalPrice)),
-      quantity: Math.max(0, Math.min(9999, item.quantity)),
-    };
-  });
-}
-
-/** Validate receipt input bounds (H2 fix) */
-function validateReceiptInput(args: {
-  storeName?: string;
-  storeAddress?: string;
-  items?: unknown[];
-  total?: number;
-  subtotal?: number;
-  tax?: number;
-}) {
-  if (args.storeName && args.storeName.length > MAX_STRING_LENGTH) {
-    throw new Error(`Store name exceeds ${MAX_STRING_LENGTH} characters`);
-  }
-  if (args.storeAddress && args.storeAddress.length > MAX_STRING_LENGTH) {
-    throw new Error(`Store address exceeds ${MAX_STRING_LENGTH} characters`);
-  }
-  if (args.items && args.items.length > MAX_ITEMS) {
-    throw new Error(`Too many items (max ${MAX_ITEMS})`);
-  }
-  if (args.total !== undefined && (args.total < MIN_PRICE || args.total > MAX_PRICE)) {
-    throw new Error(`Total must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-  if (args.subtotal !== undefined && (args.subtotal < MIN_PRICE || args.subtotal > MAX_PRICE)) {
-    throw new Error(`Subtotal must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-  if (args.tax !== undefined && (args.tax < MIN_PRICE || args.tax > MAX_PRICE)) {
-    throw new Error(`Tax must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-}
 
 export const cleanupOldImages = internalMutation({
   args: {},
@@ -157,7 +97,6 @@ export const create = mutation({
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
-
     const now = Date.now();
     const finalStoreName = args.storeName || "Unknown Store";
 
@@ -165,8 +104,12 @@ export const create = mutation({
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     const cleanedItems = args.items ? cleanReceiptItems(args.items) : [];
 
+    const reading = isCompleted ? await takeReading(ctx, user._id, args.imageStorageId) : undefined;
+    const photoHash = reading?.imageHash ?? args.imageHash;
+
     const receiptId = await ctx.db.insert("receipts", {
       userId: user._id,
+      details: reading?.details,
       listId: args.listId,
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
@@ -178,62 +121,15 @@ export const create = mutation({
       processingStatus: isCompleted ? "completed" : "pending",
       purchaseDate: args.purchaseDate || now,
       imageQuality: args.imageQuality,
-      imageHash: args.imageHash,
+      imageHash: photoHash,
       createdAt: now,
       ...(args.isAdminSeed && { isAdminSeed: true }),
     });
 
     // Award points when receipt is created directly as completed with imageHash
-    if (isCompleted && args.imageHash) {
-      // Check for duplicate hash FIRST to prevent race condition
-      const existingHash = await ctx.db
-        .query("receiptHashes")
-        .withIndex("by_hash", (q) => q.eq("imageHash", args.imageHash!))
-        .first();
-
-      if (existingHash) {
-        // Duplicate receipt - mark as such and skip points
-        await ctx.db.patch(receiptId, { fraudFlags: ["duplicate_hash"] });
-        return receiptId;
-      }
-
-      // Record hash BEFORE validation to win the race
-      await ctx.db.insert("receiptHashes", {
-        userId: user._id,
-        imageHash: args.imageHash,
-        receiptId,
-        storeName: args.storeName,
-        receiptDate: args.purchaseDate,
-        totalAmount: args.total,
-        ocrConfidence: args.imageQuality,
-        firstSeenAt: now,
-        createdAt: now,
-      });
-
-      // Now validate (hash is already recorded, no race)
-      const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
-        storeName: args.storeName,
-        total: args.total ?? 0,
-        purchaseDate: args.purchaseDate,
-        items: args.items,
-        imageQuality: args.imageQuality,
-      });
-
-      if (validation.isValid) {
-        const pointsResult = await processEarnPoints(ctx, user._id, receiptId);
-        if (pointsResult && pointsResult.earned) {
-          // REMAINING-1 fix: Include eventBonus in pointsEarned calculation
-          await ctx.db.patch(receiptId, {
-            earnedPoints: true,
-            pointsEarned: (pointsResult.pointsAmount ?? 0) + (pointsResult.bonusPoints || 0) + (pointsResult.eventBonus || 0),
-            fraudFlags: validation.flags,
-          });
-        } else {
-          await ctx.db.patch(receiptId, { fraudFlags: validation.flags });
-        }
-      } else {
-        await ctx.db.patch(receiptId, { fraudFlags: validation.flags });
-      }
+    if (isCompleted && photoHash) {
+      const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, photoHash, reading, cleanedItems);
+      if (!isNewPhoto) return receiptId;
 
       await enrichGlobalFromReceipt(ctx as MutationCtx, {
         userId: user._id,
@@ -285,7 +181,6 @@ export const update = mutation({
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
-
     const updates: Record<string, unknown> = {};
     if (args.storeName !== undefined) {
       updates.storeName = args.storeName;
@@ -296,58 +191,20 @@ export const update = mutation({
     if (args.purchaseDate !== undefined) updates.purchaseDate = args.purchaseDate;
     if (args.subtotal !== undefined) updates.subtotal = args.subtotal;
     if (args.tax !== undefined) updates.tax = args.tax;
-    if (args.total !== undefined) updates.total = args.total;
+    if (args.total !== undefined) {
+      const basis = { items: receipt.items, total: receipt.total, tax: receipt.tax, discounts: receipt.details?.discounts };
+      updates.total = args.items ? correctClientTotal(basis, args.items, args.total) : args.total;
+    }
     if (args.processingStatus !== undefined) updates.processingStatus = args.processingStatus;
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     if (args.items !== undefined) updates.items = cleanReceiptItems(args.items);
     if (args.imageQuality !== undefined) updates.imageQuality = args.imageQuality;
-    if (args.imageHash !== undefined) updates.imageHash = args.imageHash;
 
-    if (args.processingStatus === "completed" && args.imageHash && !receipt.earnedPoints) {
-      // H1 fix: Check for duplicate hash FIRST to prevent race condition (same as create path)
-      const existingHash = await ctx.db
-        .query("receiptHashes")
-        .withIndex("by_hash", (q) => q.eq("imageHash", args.imageHash!))
-        .first();
-
-      if (existingHash) {
-        // Duplicate receipt - mark as such and skip points
-        updates.fraudFlags = ["duplicate_hash"];
-        await ctx.db.patch(args.id, updates);
-        return await ctx.db.get(args.id);
-      }
-
-      // Record hash BEFORE validation to win the race
-      await ctx.db.insert("receiptHashes", {
-        userId: user._id,
-        imageHash: args.imageHash,
-        receiptId: args.id,
-        storeName: args.storeName,
-        receiptDate: args.purchaseDate,
-        totalAmount: args.total,
-        ocrConfidence: args.imageQuality,
-        firstSeenAt: Date.now(),
-        createdAt: Date.now(),
-      });
-
-      // Now validate (hash is already recorded, no race)
-      const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
-        storeName: args.storeName,
-        total: args.total ?? receipt.total ?? 0,
-        purchaseDate: args.purchaseDate,
-        items: args.items,
-        imageQuality: args.imageQuality
-      });
-
-      updates.fraudFlags = validation.flags;
-      if (validation.isValid) {
-        const pointsResult = await processEarnPoints(ctx, user._id, args.id);
-        if (pointsResult && pointsResult.earned) {
-          updates.earnedPoints = true;
-          // REMAINING-1 fix: Include eventBonus in pointsEarned calculation
-          updates.pointsEarned = (pointsResult.pointsAmount ?? 0) + (pointsResult.bonusPoints || 0) + (pointsResult.eventBonus || 0);
-        }
-      }
+    // Points are decided when a receipt is first saved, never by editing it
+    const alreadyProcessed = receipt.processingStatus === "completed" && !!receipt.imageHash;
+    if (args.processingStatus === "completed" && alreadyProcessed && !receipt.earnedPoints) {
+      await ctx.db.patch(args.id, updates);
+      return await ctx.db.get(args.id);
     }
 
     await ctx.db.patch(args.id, updates);
@@ -386,7 +243,7 @@ export const remove = mutation({
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique();
     if (!user || receipt.userId !== user._id) throw new Error("Unauthorized");
 
-    if (receipt.earnedPoints && receipt.pointsEarned && receipt.pointsEarned > 0) {
+    if (!receipt.isHidden && receipt.earnedPoints && receipt.pointsEarned && receipt.pointsEarned > 0) {
       await ctx.runMutation(internal.points.refundPoints, {
         userId: user._id,
         receiptId: args.id,

@@ -129,6 +129,11 @@ export const resetMyAccount = mutation({
     }
     counts.receipts = receipts.length;
 
+    const readings = await ctx.db.query("receiptReadings").withIndex("by_user", (q) => q.eq("userId", user._id)).collect();
+    for (const reading of readings) {
+      await ctx.db.delete(reading._id);
+    }
+
     // Delete price history
     const priceHistory = await ctx.db
       .query("priceHistory")
