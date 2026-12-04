@@ -89,7 +89,9 @@ export const checkFraudAlerts = internalMutation({
       .query("receipts")
       .withIndex("by_created", (q) => q.gt("createdAt", sixHoursAgo))
       .filter((q) => q.neq(q.field("fraudFlags"), undefined))
-      .collect();
+      .collect()
+      // A clean receipt is saved with an empty list
+      .then((receipts) => receipts.filter((receipt) => receipt.fraudFlags?.length));
 
     if (flaggedReceipts.length > 10) {
       // Create admin alert

@@ -1,7 +1,32 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+export const receiptDetailsValidator = v.object({
+  purchaseTime: v.optional(v.string()),
+  receiptNumber: v.optional(v.string()),
+  vatNumber: v.optional(v.string()),
+  paymentMethod: v.optional(
+    v.union(v.literal("cash"), v.literal("card"), v.literal("mixed"), v.literal("voucher"), v.literal("other"))
+  ),
+  amountTendered: v.optional(v.number()),
+  changeGiven: v.optional(v.number()),
+  vatBreakdown: v.optional(
+    v.array(v.object({ code: v.optional(v.string()), rate: v.number(), sales: v.optional(v.number()), vat: v.number() }))
+  ),
+  discounts: v.optional(v.array(v.object({ description: v.string(), amount: v.number() }))),
+});
+
 export const receiptTables = {
+  // What the reader saw, waiting for the receipt to be saved
+  receiptReadings: defineTable({
+    userId: v.id("users"),
+    imageStorageId: v.string(),
+    details: receiptDetailsValidator,
+    createdAt: v.number(),
+  })
+    .index("by_storage", ["imageStorageId"])
+    .index("by_user", ["userId"]),
+
   // Receipts
   receipts: defineTable({
     userId: v.id("users"),
@@ -30,6 +55,9 @@ export const receiptTables = {
         confidence: v.optional(v.number()), // 0-100 AI confidence score
       })
     ),
+
+    // Time, receipt number, payment, change, VAT table and discounts
+    details: v.optional(receiptDetailsValidator),
 
     // Overall image quality score from AI (0-100)
     imageQuality: v.optional(v.number()),
@@ -82,6 +110,8 @@ export const receiptTables = {
     storeName: v.optional(v.string()),
     receiptDate: v.optional(v.number()), // Parsed from OCR
     totalAmount: v.optional(v.number()),
+    receiptNumber: v.optional(v.string()),
+    purchaseTime: v.optional(v.string()),
     ocrConfidence: v.optional(v.number()), // 0-100
     flags: v.optional(v.array(v.string())), // ["duplicate", "low_confidence", etc]
     firstSeenAt: v.number(),

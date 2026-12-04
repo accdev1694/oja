@@ -5,17 +5,25 @@ const receipt = (id: string, total: number, earnedPoints = true, scannedTotal = 
   _id: id, total, scannedTotal, earnedPoints, storeName: "TESCO Express", purchaseDate: DATE, items: [],
 });
 
-// Each saved receipt also has the scan record written when it was first read
-function validate(saved: ReturnType<typeof receipt>[], total: number) {
-  const scans = saved.map((r) => ({ receiptId: r._id, storeName: r.storeName, receiptDate: r.purchaseDate, totalAmount: r.scannedTotal }));
-  const query = (table: string) => {
-    const rows = table === "receiptHashes" ? scans : saved;
-    const chain = { filter: () => chain, order: () => chain, collect: async () => rows, take: async () => rows };
-    return { withIndex: () => chain };
+// The scan record and the points ledger outlive the receipt itself
+function validate(saved: ReturnType<typeof receipt>[], total: number, extra: object = {}) {
+  const tables: Record<string, object[]> = {
+    receipts: saved,
+    receiptHashes: saved.map((r) => ({ receiptId: r._id, storeName: r.storeName, receiptDate: r.purchaseDate, totalAmount: r.scannedTotal })),
+    pointsTransactions: saved.filter((r) => r.earnedPoints).map((r) => ({ receiptId: r._id, createdAt: Date.now() })),
   };
-  const ctx = { db: { query, get: async (id: string) => saved.find((r) => r._id === id) } };
-  return validateReceiptData(ctx as never, "user" as never, "hash", {
-    receiptId: "new" as never, storeName: "Tesco", total, purchaseDate: DATE, imageQuality: 90,
+  const query = (table: string) => ({
+    withIndex: (index: string, build?: (q: unknown) => unknown) => {
+      let wanted: string | undefined;
+      const q = { eq: (field: string, value: string) => { if (field === "receiptId") wanted = value; return q; }, gte: () => q, lt: () => q };
+      build?.(q);
+      const rows = () => (tables[table] as { receiptId?: string }[]).filter((row) => !wanted || row.receiptId === wanted);
+      const chain = { filter: () => chain, order: () => chain, collect: async () => rows(), take: async () => rows(), first: async () => rows()[0] ?? null };
+      return chain;
+    },
+  });
+  return validateReceiptData({ db: { query } } as never, "user" as never, "hash", {
+    receiptId: "new" as never, storeName: "Tesco", total, purchaseDate: DATE, imageQuality: 90, ...extra,
   });
 }
 

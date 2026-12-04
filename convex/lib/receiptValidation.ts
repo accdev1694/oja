@@ -66,6 +66,8 @@ export interface ValidationResult {
 }
 
 interface ReceiptIdentity {
+  receiptNumber?: string;
+  purchaseTime?: string;
   storeName?: string;
   total?: number;
   purchaseDate?: string | number;
@@ -78,19 +80,32 @@ const storeKey = (name?: string) =>
   normalizeStoreName(name ?? "") ?? (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const dayKey = (date: string | number) => new Date(date).toISOString().slice(0, 10);
 
-/** The same paper receipt photographed again: same shop, day and total. */
+const reference = (value?: string) => value?.toLowerCase().replace(/[^a-z0-9]/g, "") || undefined;
+
+/** True or false when both receipts show the value, otherwise unknown. */
+const matches = (a?: string, b?: string) => (a && b ? a === b : undefined);
+
+/**
+ * The same paper receipt photographed again: same shop and day, then either the
+ * same total (unless both the receipt number and time prove two purchases) or the
+ * same receipt number and time (when the total was misread).
+ */
 export function isSameReceipt(a: ReceiptIdentity, b: ReceiptIdentity): boolean {
-  if (!a.total || !b.total || !a.purchaseDate || !b.purchaseDate) return false;
-  return (
-    Math.abs(a.total - b.total) < 0.01 &&
-    dayKey(a.purchaseDate) === dayKey(b.purchaseDate) &&
-    storeKey(a.storeName) === storeKey(b.storeName)
-  );
+  if (!a.purchaseDate || !b.purchaseDate) return false;
+  if (dayKey(a.purchaseDate) !== dayKey(b.purchaseDate)) return false;
+  if (storeKey(a.storeName) !== storeKey(b.storeName)) return false;
+  const number = matches(reference(a.receiptNumber), reference(b.receiptNumber));
+  const time = matches(a.purchaseTime, b.purchaseTime);
+  const sameTotal = !!a.total && !!b.total && Math.abs(a.total - b.total) < 0.01;
+  if (sameTotal) return !(number === false && time === false);
+  return number === true && time === true;
 }
 
 interface OcrData {
   /** The receipt being validated, already saved, so it is not counted against itself */
   receiptId?: Id<"receipts">;
+  receiptNumber?: string;
+  purchaseTime?: string;
   imageQuality?: number;
   purchaseDate?: string | number;
   storeName?: string;
@@ -113,9 +128,20 @@ async function hasAlreadyEarned(
 
   for (const seen of sameDay) {
     if (seen.receiptId === receipt.receiptId) continue;
-    const scanned = { storeName: seen.storeName, total: seen.totalAmount, purchaseDate: seen.receiptDate };
+    const scanned = {
+      storeName: seen.storeName,
+      total: seen.totalAmount,
+      purchaseDate: seen.receiptDate,
+      receiptNumber: seen.receiptNumber,
+      purchaseTime: seen.purchaseTime,
+    };
     if (!isSameReceipt(scanned, receipt)) continue;
-    if ((await ctx.db.get(seen.receiptId))?.earnedPoints) return true;
+    // The points ledger outlives the receipt, so deleting it does not reset this
+    const earned = await ctx.db
+      .query("pointsTransactions")
+      .withIndex("by_receipt_and_type", (q) => q.eq("receiptId", seen.receiptId).eq("type", "earn"))
+      .first();
+    if (earned) return true;
   }
   return false;
 }
@@ -181,18 +207,20 @@ export async function validateReceiptData(
     }
   }
 
-  // 5. Rate limiting (Daily) — query by createdAt (upload time) not purchaseDate
+  // 5. Rate limiting (Daily), by when points were earned, not purchase date
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const todayScans = await ctx.db
-    .query("receipts")
-    .withIndex("by_created", (q) => q.gte("createdAt", todayStart.getTime()))
-    .filter((q) => q.eq(q.field("userId"), userId))
-    .collect();
-    
-  // Only receipts that earned use up the allowance, so a refused photo does not
-  const earnedToday = todayScans.filter((scan) => scan.earnedPoints && scan._id !== ocrData.receiptId);
+  // Counted from the points ledger, which deleting receipts does not clear
+  const earnings = await ctx.db
+    .query("pointsTransactions")
+    .withIndex("by_user_and_type", (q) => q.eq("userId", userId).eq("type", "earn"))
+    .order("desc")
+    .take(20);
+  const earnedToday = earnings.filter(
+    (tx) => tx.createdAt >= todayStart.getTime() && tx.receiptId !== ocrData.receiptId
+  );
+
   if (earnedToday.length >= MAX_EARNING_SCANS_PER_DAY) {
     isValid = false;
     reason = `Daily receipt points limit reached (max ${MAX_EARNING_SCANS_PER_DAY} per day).`;

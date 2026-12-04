@@ -17,6 +17,8 @@ import { ReceiptStoreInfo } from "@/components/receipt/ReceiptStoreInfo";
 import { ReceiptWarnings } from "@/components/receipt/ReceiptWarnings";
 import { ReceiptItemsList } from "@/components/receipt/ReceiptItemsList";
 import { ReceiptSavedView } from "@/components/receipt/ReceiptSavedView";
+import { ReceiptDetailsCard } from "@/components/receipt/ReceiptDetailsCard";
+import { receiptTotals } from "@/convex/lib/receiptTotals";
 
 interface ReceiptItem {
   name: string; quantity: number; unitPrice: number; totalPrice: number;
@@ -69,11 +71,10 @@ export default function ConfirmReceiptScreen() {
 
   // ── Derived values ──────────────────────────────────────────────────
   const lowConfidenceCount = useMemo(() => editedItems.filter((i) => i.confidence && i.confidence < 70).length, [editedItems]);
-  const tax = receipt?.tax || 0;
-  const { subtotal, total } = useMemo(() => {
-    const sub = editedItems.reduce((s, i) => s + i.totalPrice, 0);
-    return { subtotal: sub, total: sub + tax };
-  }, [editedItems, tax]);
+  const { subtotal, discount, tax, total } = useMemo(() => {
+    const basis = { items: receipt?.items ?? [], total: receipt?.total ?? 0, tax: receipt?.tax, discounts: receipt?.details?.discounts };
+    return receiptTotals(basis, editedItems);
+  }, [editedItems, receipt]);
   const isPartialScan = useMemo(() => {
     if (editedItems.length === 0 || !receipt) return false;
     const parsed = editedItems.reduce((s, i) => s + i.totalPrice, 0);
@@ -184,9 +185,12 @@ export default function ConfirmReceiptScreen() {
         {/* Totals */}
         <GlassCard variant="bordered" accentColor={colors.accent.primary} style={s.section}>
           <View style={s.totalRow}><Text style={s.totalLabel}>Subtotal:</Text><Text style={s.totalValue}>{"\u00A3"}{subtotal.toFixed(2)}</Text></View>
+          {discount > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Discounts:</Text><Text style={s.totalValue}>-{"\u00A3"}{discount.toFixed(2)}</Text></View>}
           {tax > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Tax:</Text><Text style={s.totalValue}>{"\u00A3"}{tax.toFixed(2)}</Text></View>}
           <View style={[s.totalRow, s.grandTotal]}><Text style={s.grandTotalLabel}>Total:</Text><Text style={s.grandTotalValue}>{"\u00A3"}{total.toFixed(2)}</Text></View>
         </GlassCard>
+
+        <ReceiptDetailsCard details={receipt.details} />
 
         {/* Actions */}
         <View style={s.footerActions}>

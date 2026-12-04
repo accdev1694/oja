@@ -183,6 +183,7 @@ import type * as receipts from "../receipts.js";
 import type * as receipts_core from "../receipts/core.js";
 import type * as receipts_index from "../receipts/index.js";
 import type * as receipts_processing from "../receipts/processing.js";
+import type * as receipts_readings from "../receipts/readings.js";
 import type * as receipts_utils from "../receipts/utils.js";
 import type * as referrals from "../referrals.js";
 import type * as schema_admin from "../schema/admin.js";
@@ -412,6 +413,7 @@ declare const fullApi: ApiFromModules<{
   "receipts/core": typeof receipts_core;
   "receipts/index": typeof receipts_index;
   "receipts/processing": typeof receipts_processing;
+  "receipts/readings": typeof receipts_readings;
   "receipts/utils": typeof receipts_utils;
   referrals: typeof referrals;
   "schema/admin": typeof schema_admin;

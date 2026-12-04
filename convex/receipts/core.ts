@@ -3,7 +3,9 @@ import { mutation, query, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { normalizeStoreName } from "../lib/storeNormalizer";
 import { toGroceryTitleCase } from "../lib/titleCase";
-import { cleanItemForStorage } from "../lib/itemNameParser";
+import { cleanReceiptItems, validateReceiptInput } from "./input";
+import { takeReading } from "./readings";
+import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
 import { validateReceiptData } from "../lib/receiptValidation";
@@ -11,68 +13,7 @@ import { processEarnPoints } from "../points";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
-// Input validation constants
-const MAX_ITEMS = 500;
-const MAX_STRING_LENGTH = 500;
-const MAX_PRICE = 100000; // £100,000 max
-const MIN_PRICE = 0;
-
 const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
-
-/** Clean receipt items using cleanItemForStorage (Rule #13 compliance) */
-function cleanReceiptItems(items: Array<{
-  name: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  category?: string;
-  size?: string;
-  unit?: string;
-  confidence?: number;
-}>) {
-  return items.map(item => {
-    const cleaned = cleanItemForStorage(item.name, item.size, item.unit);
-    return {
-      ...item,
-      name: cleaned.name,
-      size: cleaned.size,
-      unit: cleaned.unit,
-      // Clamp prices to valid bounds
-      unitPrice: Math.max(MIN_PRICE, Math.min(MAX_PRICE, item.unitPrice)),
-      totalPrice: Math.max(MIN_PRICE, Math.min(MAX_PRICE, item.totalPrice)),
-      quantity: Math.max(0, Math.min(9999, item.quantity)),
-    };
-  });
-}
-
-/** Validate receipt input bounds (H2 fix) */
-function validateReceiptInput(args: {
-  storeName?: string;
-  storeAddress?: string;
-  items?: unknown[];
-  total?: number;
-  subtotal?: number;
-  tax?: number;
-}) {
-  if (args.storeName && args.storeName.length > MAX_STRING_LENGTH) {
-    throw new Error(`Store name exceeds ${MAX_STRING_LENGTH} characters`);
-  }
-  if (args.storeAddress && args.storeAddress.length > MAX_STRING_LENGTH) {
-    throw new Error(`Store address exceeds ${MAX_STRING_LENGTH} characters`);
-  }
-  if (args.items && args.items.length > MAX_ITEMS) {
-    throw new Error(`Too many items (max ${MAX_ITEMS})`);
-  }
-  if (args.total !== undefined && (args.total < MIN_PRICE || args.total > MAX_PRICE)) {
-    throw new Error(`Total must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-  if (args.subtotal !== undefined && (args.subtotal < MIN_PRICE || args.subtotal > MAX_PRICE)) {
-    throw new Error(`Subtotal must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-  if (args.tax !== undefined && (args.tax < MIN_PRICE || args.tax > MAX_PRICE)) {
-    throw new Error(`Tax must be between ${MIN_PRICE} and ${MAX_PRICE}`);
-  }
-}
 
 export const cleanupOldImages = internalMutation({
   args: {},
@@ -164,8 +105,11 @@ export const create = mutation({
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     const cleanedItems = args.items ? cleanReceiptItems(args.items) : [];
 
+    const details = await takeReading(ctx, user._id, args.imageStorageId);
+
     const receiptId = await ctx.db.insert("receipts", {
       userId: user._id,
+      details,
       listId: args.listId,
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
@@ -204,6 +148,8 @@ export const create = mutation({
         storeName: args.storeName,
         receiptDate: args.purchaseDate || undefined,
         totalAmount: args.total,
+        receiptNumber: details?.receiptNumber,
+        purchaseTime: details?.purchaseTime,
         ocrConfidence: args.imageQuality,
         firstSeenAt: now,
         createdAt: now,
@@ -212,6 +158,8 @@ export const create = mutation({
       // Now validate (hash is already recorded, no race)
       const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
         receiptId,
+        receiptNumber: details?.receiptNumber,
+        purchaseTime: details?.purchaseTime,
         storeName: args.storeName,
         total: args.total ?? 0,
         purchaseDate: args.purchaseDate,
@@ -295,7 +243,10 @@ export const update = mutation({
     if (args.purchaseDate !== undefined) updates.purchaseDate = args.purchaseDate;
     if (args.subtotal !== undefined) updates.subtotal = args.subtotal;
     if (args.tax !== undefined) updates.tax = args.tax;
-    if (args.total !== undefined) updates.total = args.total;
+    if (args.total !== undefined) {
+      const basis = { items: receipt.items, total: receipt.total, tax: receipt.tax, discounts: receipt.details?.discounts };
+      updates.total = args.items ? correctClientTotal(basis, args.items, args.total) : args.total;
+    }
     if (args.processingStatus !== undefined) updates.processingStatus = args.processingStatus;
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     if (args.items !== undefined) updates.items = cleanReceiptItems(args.items);
@@ -310,8 +261,8 @@ export const update = mutation({
         .first();
 
       if (existingHash) {
-        // Duplicate receipt - mark as such and skip points
-        updates.fraudFlags = ["duplicate_hash"];
+        // Another receipt's photo is a duplicate; its own keeps the original verdict
+        if (existingHash.receiptId !== args.id) updates.fraudFlags = ["duplicate_hash"];
         await ctx.db.patch(args.id, updates);
         return await ctx.db.get(args.id);
       }
@@ -324,6 +275,8 @@ export const update = mutation({
         storeName: args.storeName ?? receipt.storeName,
         receiptDate: args.purchaseDate ?? receipt.purchaseDate,
         totalAmount: args.total ?? receipt.total,
+        receiptNumber: receipt.details?.receiptNumber,
+        purchaseTime: receipt.details?.purchaseTime,
         ocrConfidence: args.imageQuality,
         firstSeenAt: Date.now(),
         createdAt: Date.now(),
@@ -332,6 +285,8 @@ export const update = mutation({
       // Now validate (hash is already recorded, no race)
       const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
         receiptId: args.id,
+        receiptNumber: receipt.details?.receiptNumber,
+        purchaseTime: receipt.details?.purchaseTime,
         storeName: args.storeName ?? receipt.storeName,
         total: args.total ?? receipt.total ?? 0,
         purchaseDate: args.purchaseDate ?? receipt.purchaseDate,

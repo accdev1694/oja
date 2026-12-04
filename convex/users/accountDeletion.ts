@@ -93,6 +93,7 @@ export const internalDeleteUser = internalMutation({
       await ctx.db.delete(hash._id);
     }
     await purgeByUser("pendingItemMatches", "by_user");
+    await purgeByUser("receiptReadings", "by_user");
 
     // ── Content & messaging ──────────────────────────────────────────────────
     await purgeByUser("notifications", "by_user");

@@ -14,6 +14,7 @@ import {
   typography,
   spacing,
 } from "@/components/ui/glass";
+import { formatItemDisplay } from "@/convex/lib/itemNameParser";
 
 interface ReceiptItem {
   name: string;
@@ -21,6 +22,8 @@ interface ReceiptItem {
   unitPrice: number;
   totalPrice: number;
   category?: string;
+  size?: string;
+  unit?: string;
   confidence?: number;
 }
 
@@ -71,7 +74,7 @@ const EditableItemRow = React.memo(function EditableItemRow({
 
           <View style={styles.itemInfo}>
             <TouchableOpacity onPress={handleEditName} activeOpacity={0.7}>
-              <Text style={styles.itemName}>{item.name}</Text>
+              <Text style={styles.itemName}>{formatItemDisplay(item.name, item.size, item.unit)}</Text>
             </TouchableOpacity>
 
             <Text style={styles.itemQuantity}>Qty: {item.quantity}</Text>
