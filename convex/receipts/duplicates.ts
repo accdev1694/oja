@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { ActionCtx, internalQuery, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { isSameReceipt } from "../lib/receiptValidation";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,21 +29,57 @@ async function stillSaved(ctx: QueryCtx, userId: Id<"users">, receiptId: Id<"rec
   return receipt && receipt.userId === userId && !receipt.isHidden ? receipt : null;
 }
 
+const summary = (receipt: Doc<"receipts">): SavedReceipt => ({
+  storeName: receipt.storeName,
+  total: receipt.total,
+  purchaseDate: receipt.purchaseDate,
+});
+
+/** The user's own saved receipts bought on one day that look like this one. */
+export async function savedMatches(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  read: { storeName: string; total: number; purchaseDate: number; receiptNumber?: string; purchaseTime?: string }
+) {
+  const dayStart = Math.floor(read.purchaseDate / DAY_MS) * DAY_MS;
+  const sameDay = await ctx.db
+    .query("receipts")
+    .withIndex("by_user_date", (q) => q.eq("userId", userId).gte("purchaseDate", dayStart).lt("purchaseDate", dayStart + DAY_MS))
+    .collect();
+  return sameDay.filter(
+    (receipt) =>
+      !receipt.isHidden &&
+      isSameReceipt(
+        {
+          storeName: receipt.storeName,
+          total: receipt.total,
+          purchaseDate: receipt.purchaseDate,
+          receiptNumber: receipt.details?.receiptNumber,
+          purchaseTime: receipt.details?.purchaseTime,
+        },
+        read
+      )
+  );
+}
+
 export const findSaved = internalQuery({
   args: { clerkId: v.string(), ...scanned },
   handler: async (ctx, { clerkId, imageHash, ...read }): Promise<SavedReceipt | null> => {
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkId)).unique();
     if (!user) return null;
 
-    const samePhoto = await ctx.db.query("receiptHashes").withIndex("by_hash", (q) => q.eq("imageHash", imageHash)).first();
-    if (samePhoto?.userId === user._id) {
-      const receipt = await stillSaved(ctx, user._id, samePhoto.receiptId);
-      if (receipt) return { storeName: receipt.storeName, total: receipt.total, purchaseDate: receipt.purchaseDate };
-    }
+    // The identical photo, including one saved again after a delete (which has no scan record)
+    const samePhoto = await ctx.db.query("receipts").withIndex("by_hash", (q) => q.eq("imageHash", imageHash)).collect();
+    const copy = samePhoto.find((receipt) => receipt.userId === user._id && !receipt.isHidden);
+    if (copy) return summary(copy);
 
     // A new photo is recognised by what is printed, so the shop and date must be readable
     if (!read.purchaseDate || read.storeName === "Unknown Store") return null;
     const dayStart = Date.parse(read.purchaseDate.slice(0, 10));
+    const [saved] = await savedMatches(ctx, user._id, { ...read, purchaseDate: dayStart });
+    if (saved) return summary(saved);
+
+    // What was read at the time, in case the saved receipt has been edited since
     const sameDay = await ctx.db
       .query("receiptHashes")
       .withIndex("by_user_and_date", (q) =>
@@ -60,7 +96,7 @@ export const findSaved = internalQuery({
       };
       if (!isSameReceipt(before, read)) continue;
       const receipt = await stillSaved(ctx, user._id, seen.receiptId);
-      if (receipt) return { storeName: receipt.storeName, total: receipt.total, purchaseDate: receipt.purchaseDate };
+      if (receipt) return summary(receipt);
     }
     return null;
   },
