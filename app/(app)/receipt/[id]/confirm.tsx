@@ -19,10 +19,12 @@ import { ReceiptItemsList } from "@/components/receipt/ReceiptItemsList";
 import { ReceiptSavedView } from "@/components/receipt/ReceiptSavedView";
 import { ReceiptDetailsCard } from "@/components/receipt/ReceiptDetailsCard";
 import { receiptTotals } from "@/convex/lib/receiptTotals";
+import { editItemName, editItemPrice } from "@/lib/receipts/editItem";
+import { formatItemDisplay } from "@/convex/lib/itemNameParser";
 
 interface ReceiptItem {
   name: string; quantity: number; unitPrice: number; totalPrice: number;
-  category?: string; confidence?: number;
+  category?: string; size?: string; unit?: string; confidence?: number;
 }
 
 export default function ConfirmReceiptScreen() {
@@ -86,7 +88,7 @@ export default function ConfirmReceiptScreen() {
   }, [pantryItems, editValue, editingField]);
 
   // ── Item edit callbacks ─────────────────────────────────────────────
-  const openEditNameModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("name"); setEditValue(editedItems[idx].name); }, [editedItems]);
+  const openEditNameModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("name"); const i = editedItems[idx]; setEditValue(formatItemDisplay(i.name, i.size, i.unit)); }, [editedItems]);
   const openEditPriceModal = useCallback((idx: number) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEditingItemIndex(idx); setEditingField("price"); setEditValue(editedItems[idx].totalPrice.toFixed(2)); }, [editedItems]);
   const handleDeleteItem = useCallback((idx: number) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); setEditedItems((prev) => prev.filter((_, i) => i !== idx)); }, []);
 
@@ -102,10 +104,8 @@ export default function ConfirmReceiptScreen() {
   function closeEditModal() { setEditingItemIndex(null); setEditingField(null); setEditValue(""); }
   function saveEdit() {
     if (editingItemIndex === null) return;
-    const updated = [...editedItems];
-    if (editingField === "name") updated[editingItemIndex].name = editValue.trim();
-    else if (editingField === "price") { const p = parseFloat(editValue); if (!isNaN(p) && p > 0) { updated[editingItemIndex].totalPrice = p; updated[editingItemIndex].unitPrice = p / updated[editingItemIndex].quantity; } }
-    setEditedItems(updated); closeEditModal(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const edit = editingField === "name" ? editItemName : editItemPrice;
+    setEditedItems(editedItems.map((item, index) => (index === editingItemIndex ? edit(item, editValue) : item))); closeEditModal(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
   function saveNewItem() {
     const name = newItemName.trim(); const price = parseFloat(newItemPrice); const qty = parseInt(newItemQuantity);

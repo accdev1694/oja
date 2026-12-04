@@ -180,6 +180,7 @@ import type * as priceHistory_index from "../priceHistory/index.js";
 import type * as priceHistory_maintenance from "../priceHistory/maintenance.js";
 import type * as pricingConfig from "../pricingConfig.js";
 import type * as receipts from "../receipts.js";
+import type * as receipts_award from "../receipts/award.js";
 import type * as receipts_core from "../receipts/core.js";
 import type * as receipts_index from "../receipts/index.js";
 import type * as receipts_processing from "../receipts/processing.js";
@@ -410,6 +411,7 @@ declare const fullApi: ApiFromModules<{
   "priceHistory/maintenance": typeof priceHistory_maintenance;
   pricingConfig: typeof pricingConfig;
   receipts: typeof receipts;
+  "receipts/award": typeof receipts_award;
   "receipts/core": typeof receipts_core;
   "receipts/index": typeof receipts_index;
   "receipts/processing": typeof receipts_processing;

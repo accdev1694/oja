@@ -39,11 +39,10 @@ export function receiptTotals(basis: TotalsBasis, edited: Line[]) {
 }
 
 /**
- * Older app builds send the item sum as the total and forget the discount.
- * Returns the total to store.
+ * Older app builds send the item sum plus any stored tax as the total, adding VAT
+ * twice and forgetting discounts. Returns the total to store.
  */
 export function correctClientTotal(basis: TotalsBasis, edited: Line[], sent: number): number {
-  const { subtotal, discount, tax, total } = receiptTotals(basis, edited);
-  const forgotDiscount = discount > 0 && same(sent, subtotal + tax);
-  return forgotDiscount ? total : sent;
+  const { subtotal, total } = receiptTotals(basis, edited);
+  return same(sent, subtotal + (basis.tax ?? 0)) ? total : sent;
 }

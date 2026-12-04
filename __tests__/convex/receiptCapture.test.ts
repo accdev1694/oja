@@ -1,3 +1,4 @@
+import { editItemName, editItemPrice } from "../../lib/receipts/editItem";
 import { sanitizeReceiptDetails } from "../../convex/lib/receiptDetails";
 import { correctClientTotal, receiptTotals } from "../../convex/lib/receiptTotals";
 import { isSameReceipt } from "../../convex/lib/receiptValidation";
@@ -35,6 +36,19 @@ describe("totals", () => {
     expect(receiptTotals(basis, items)).toMatchObject({ discount: 1, total: 12.9 });
     expect(correctClientTotal(basis, items, 13.9)).toBe(12.9);
     expect(correctClientTotal(basis, items, 12.9)).toBe(12.9);
+  });
+
+  it("stops an older app adding stored VAT again", () => {
+    const basis = { items, total: 13.9, tax: 1.88 };
+    expect(correctClientTotal(basis, [{ totalPrice: 10.5 }, { totalPrice: 3.9 }], 16.28)).toBe(14.4);
+  });
+
+  it("keeps the saved line untouched when it is edited", () => {
+    const saved = { name: "Milk", quantity: 2, unitPrice: 1, totalPrice: 2, size: "500ml", unit: "ml" };
+    expect(editItemPrice(saved, "3")).toMatchObject({ totalPrice: 3, unitPrice: 1.5 });
+    expect(editItemName(saved, "Bread")).toMatchObject({ name: "Bread", size: undefined });
+    expect(editItemName(saved, "1L Milk")).toMatchObject({ name: "Milk", size: "1l" });
+    expect(saved).toMatchObject({ name: "Milk", totalPrice: 2, size: "500ml" });
   });
 
   it("ignores discounts already reflected in the item prices", () => {

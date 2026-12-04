@@ -16,12 +16,22 @@ export const receiptDetailsValidator = v.object({
   discounts: v.optional(v.array(v.object({ description: v.string(), amount: v.number() }))),
 });
 
+/** What the server itself read from a photo. Only this can earn points. */
+export const receiptReadingFields = {
+  imageHash: v.string(),
+  storeName: v.string(),
+  total: v.number(),
+  purchaseDate: v.string(), // "" when it could not be read
+  imageQuality: v.number(),
+  details: receiptDetailsValidator,
+};
+
 export const receiptTables = {
   // What the reader saw, waiting for the receipt to be saved
   receiptReadings: defineTable({
     userId: v.id("users"),
     imageStorageId: v.string(),
-    details: receiptDetailsValidator,
+    ...receiptReadingFields,
     createdAt: v.number(),
   })
     .index("by_storage", ["imageStorageId"])

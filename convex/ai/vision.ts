@@ -160,11 +160,16 @@ export const parseReceipt = action({
 
       // Kept server-side: older app builds only pass the basic fields on to the save
       const details = sanitizeReceiptDetails(parsed);
-      try {
-        await ctx.runMutation(internal.receipts.readings.save, { clerkId: identity.subject, imageStorageId: args.storageId, details });
-      } catch (error) {
-        console.error("[parseReceipt] Failed to keep receipt details:", error);
-      }
+      await ctx.runMutation(internal.receipts.readings.save, {
+        clerkId: identity.subject,
+        imageStorageId: args.storageId,
+        imageHash,
+        imageQuality,
+        storeName: header.storeName,
+        total: header.total,
+        purchaseDate: header.purchaseDate,
+        details,
+      });
 
       return {
         ...header,

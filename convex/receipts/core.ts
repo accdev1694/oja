@@ -8,8 +8,7 @@ import { takeReading } from "./readings";
 import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
-import { validateReceiptData } from "../lib/receiptValidation";
-import { processEarnPoints } from "../points";
+import { awardScanPoints } from "./award";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
@@ -105,11 +104,11 @@ export const create = mutation({
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     const cleanedItems = args.items ? cleanReceiptItems(args.items) : [];
 
-    const details = await takeReading(ctx, user._id, args.imageStorageId);
+    const reading = await takeReading(ctx, user._id, args.imageStorageId);
 
     const receiptId = await ctx.db.insert("receipts", {
       userId: user._id,
-      details,
+      details: reading?.details,
       listId: args.listId,
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
@@ -121,67 +120,15 @@ export const create = mutation({
       processingStatus: isCompleted ? "completed" : "pending",
       purchaseDate: args.purchaseDate || now,
       imageQuality: args.imageQuality,
-      imageHash: args.imageHash,
+      imageHash: reading?.imageHash ?? args.imageHash,
       createdAt: now,
       ...(args.isAdminSeed && { isAdminSeed: true }),
     });
 
     // Award points when receipt is created directly as completed with imageHash
     if (isCompleted && args.imageHash) {
-      // Check for duplicate hash FIRST to prevent race condition
-      const existingHash = await ctx.db
-        .query("receiptHashes")
-        .withIndex("by_hash", (q) => q.eq("imageHash", args.imageHash!))
-        .first();
-
-      if (existingHash) {
-        // Duplicate receipt - mark as such and skip points
-        await ctx.db.patch(receiptId, { fraudFlags: ["duplicate_hash"] });
-        return receiptId;
-      }
-
-      // Record hash BEFORE validation to win the race
-      await ctx.db.insert("receiptHashes", {
-        userId: user._id,
-        imageHash: args.imageHash,
-        receiptId,
-        storeName: args.storeName,
-        receiptDate: args.purchaseDate || undefined,
-        totalAmount: args.total,
-        receiptNumber: details?.receiptNumber,
-        purchaseTime: details?.purchaseTime,
-        ocrConfidence: args.imageQuality,
-        firstSeenAt: now,
-        createdAt: now,
-      });
-
-      // Now validate (hash is already recorded, no race)
-      const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
-        receiptId,
-        receiptNumber: details?.receiptNumber,
-        purchaseTime: details?.purchaseTime,
-        storeName: args.storeName,
-        total: args.total ?? 0,
-        purchaseDate: args.purchaseDate,
-        items: args.items,
-        imageQuality: args.imageQuality,
-      });
-
-      if (validation.isValid) {
-        const pointsResult = await processEarnPoints(ctx, user._id, receiptId);
-        if (pointsResult && pointsResult.earned) {
-          // REMAINING-1 fix: Include eventBonus in pointsEarned calculation
-          await ctx.db.patch(receiptId, {
-            earnedPoints: true,
-            pointsEarned: (pointsResult.pointsAmount ?? 0) + (pointsResult.bonusPoints || 0) + (pointsResult.eventBonus || 0),
-            fraudFlags: validation.flags,
-          });
-        } else {
-          await ctx.db.patch(receiptId, { fraudFlags: validation.flags });
-        }
-      } else {
-        await ctx.db.patch(receiptId, { fraudFlags: validation.flags });
-      }
+      const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, reading?.imageHash ?? args.imageHash, reading, cleanedItems);
+      if (!isNewPhoto) return receiptId;
 
       await enrichGlobalFromReceipt(ctx as MutationCtx, {
         userId: user._id,
@@ -251,58 +198,12 @@ export const update = mutation({
     // Clean items using cleanItemForStorage (C1 fix - Rule #13 compliance)
     if (args.items !== undefined) updates.items = cleanReceiptItems(args.items);
     if (args.imageQuality !== undefined) updates.imageQuality = args.imageQuality;
-    if (args.imageHash !== undefined) updates.imageHash = args.imageHash;
 
-    if (args.processingStatus === "completed" && args.imageHash && !receipt.earnedPoints) {
-      // H1 fix: Check for duplicate hash FIRST to prevent race condition (same as create path)
-      const existingHash = await ctx.db
-        .query("receiptHashes")
-        .withIndex("by_hash", (q) => q.eq("imageHash", args.imageHash!))
-        .first();
-
-      if (existingHash) {
-        // Another receipt's photo is a duplicate; its own keeps the original verdict
-        if (existingHash.receiptId !== args.id) updates.fraudFlags = ["duplicate_hash"];
-        await ctx.db.patch(args.id, updates);
-        return await ctx.db.get(args.id);
-      }
-
-      // Record hash BEFORE validation to win the race
-      await ctx.db.insert("receiptHashes", {
-        userId: user._id,
-        imageHash: args.imageHash,
-        receiptId: args.id,
-        storeName: args.storeName ?? receipt.storeName,
-        receiptDate: args.purchaseDate ?? receipt.purchaseDate,
-        totalAmount: args.total ?? receipt.total,
-        receiptNumber: receipt.details?.receiptNumber,
-        purchaseTime: receipt.details?.purchaseTime,
-        ocrConfidence: args.imageQuality,
-        firstSeenAt: Date.now(),
-        createdAt: Date.now(),
-      });
-
-      // Now validate (hash is already recorded, no race)
-      const validation = await validateReceiptData(ctx, user._id, args.imageHash, {
-        receiptId: args.id,
-        receiptNumber: receipt.details?.receiptNumber,
-        purchaseTime: receipt.details?.purchaseTime,
-        storeName: args.storeName ?? receipt.storeName,
-        total: args.total ?? receipt.total ?? 0,
-        purchaseDate: args.purchaseDate ?? receipt.purchaseDate,
-        items: args.items,
-        imageQuality: args.imageQuality
-      });
-
-      updates.fraudFlags = validation.flags;
-      if (validation.isValid) {
-        const pointsResult = await processEarnPoints(ctx, user._id, args.id);
-        if (pointsResult && pointsResult.earned) {
-          updates.earnedPoints = true;
-          // REMAINING-1 fix: Include eventBonus in pointsEarned calculation
-          updates.pointsEarned = (pointsResult.pointsAmount ?? 0) + (pointsResult.bonusPoints || 0) + (pointsResult.eventBonus || 0);
-        }
-      }
+    // Points are decided when a receipt is first saved, never by editing it
+    const alreadyProcessed = receipt.processingStatus === "completed" && !!receipt.imageHash;
+    if (args.processingStatus === "completed" && alreadyProcessed && !receipt.earnedPoints) {
+      await ctx.db.patch(args.id, updates);
+      return await ctx.db.get(args.id);
     }
 
     await ctx.db.patch(args.id, updates);
