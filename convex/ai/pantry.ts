@@ -13,6 +13,8 @@ import { cleanItemForStorage } from "../lib/itemNameParser";
 import { parseJsonArray, runJsonBatches, trackBatchUsage } from "./batches";
 import { buildSeedPrompt, planSeedBatches, SeedBatch } from "./seedPrompts";
 import { getCuisineFoods } from "../lib/cuisineFoods";
+import { seedItemKey } from "../lib/seedDedupe";
+import { normalizeCategory } from "../lib/categoryNormalizer";
 
 export interface SeedItem {
   name: string;
@@ -42,34 +44,46 @@ function deduplicateItems(items: SeedItem[]): SeedItem[] {
   const seen = new Set<string>();
   return items.filter((item) => {
     if (!item.name) return false;
-    const key = item.name.toLowerCase().trim();
+    const key = seedItemKey(item.name);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 }
 
-// Curated staples that survive even a full AI generation
+// Curated British staples that survive even a full AI generation
 const MIN_CURATED_ITEMS = 50;
 // Matches the onboarding cap in pantryItems.bulkCreate
 const MAX_SEED_ITEMS = 250;
 
-/** Every successful (paid) AI item is kept; curated then popular items fill the rest. */
+/**
+ * Keeps every curated food for the chosen cuisines, then the curated staples,
+ * then the AI items; remaining curated and popular items fill up to the target.
+ */
 export function mergeSeedItems(
   curated: SeedItem[],
   ai: SeedItem[],
   popular: SeedItem[],
   target: number
 ): SeedItem[] {
-  const all = deduplicateItems([...curated, ...ai, ...popular]);
+  const cultural = curated.filter((item) => item.source === "cultural");
+  const staples = curated.filter((item) => item.source !== "cultural");
+  const reserved = new Set([...cultural, ...staples.slice(0, MIN_CURATED_ITEMS)]);
+  const all = deduplicateItems([...cultural, ...staples, ...ai, ...popular]);
+
+  const kept = all.filter((item) => reserved.has(item));
+  // If something has to give, cultural AI items outrank local ones
   const paid = new Set(ai);
-  const paidCount = all.filter((item) => paid.has(item)).length;
-  const total = Math.min(
-    MAX_SEED_ITEMS,
-    Math.max(target, paidCount + Math.min(curated.length, MIN_CURATED_ITEMS))
-  );
-  let room = total - paidCount;
-  return all.filter((item) => paid.has(item) || room-- > 0).slice(0, MAX_SEED_ITEMS);
+  const aiKept = all
+    .filter((item) => paid.has(item))
+    .sort((a, b) => Number(b.source === "cultural") - Number(a.source === "cultural"));
+  const chosen = new Set([...kept, ...aiKept].slice(0, MAX_SEED_ITEMS));
+
+  let room = Math.min(MAX_SEED_ITEMS, target) - chosen.size;
+  return all
+    .filter((item) => chosen.has(item) || (!paid.has(item) && !reserved.has(item) && room-- > 0))
+    .slice(0, MAX_SEED_ITEMS)
+    .map((item) => ({ ...item, category: normalizeCategory(item.category) }));
 }
 
 export const generateHybridSeedItems = action({
