@@ -30,8 +30,8 @@ testing.md
 jest.config.js
 test-integration.js
 
-# Development files
-receipts/
+# Development files (leading slash: only the root folders, not lib/receipts etc.)
+/receipts/
 moodboard/
 nul
 _result.json
