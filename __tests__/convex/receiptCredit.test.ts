@@ -1,18 +1,19 @@
 import { validateReceiptData } from "../../convex/lib/receiptValidation";
 
 const DATE = Date.now() - 24 * 60 * 60 * 1000;
-const receipt = (id: string, total: number, earnedPoints = true) => ({
-  _id: id, total, earnedPoints, storeName: "TESCO Express", purchaseDate: DATE, items: [],
+const receipt = (id: string, total: number, earnedPoints = true, scannedTotal = total) => ({
+  _id: id, total, scannedTotal, earnedPoints, storeName: "TESCO Express", purchaseDate: DATE, items: [],
 });
 
-function validate(saved: object[], total: number) {
-  const chain = {
-    filter: () => chain,
-    order: () => chain,
-    collect: async () => saved,
-    take: async () => saved,
+// Each saved receipt also has the scan record written when it was first read
+function validate(saved: ReturnType<typeof receipt>[], total: number) {
+  const scans = saved.map((r) => ({ receiptId: r._id, storeName: r.storeName, receiptDate: r.purchaseDate, totalAmount: r.scannedTotal }));
+  const query = (table: string) => {
+    const rows = table === "receiptHashes" ? scans : saved;
+    const chain = { filter: () => chain, order: () => chain, collect: async () => rows, take: async () => rows };
+    return { withIndex: () => chain };
   };
-  const ctx = { db: { query: () => ({ withIndex: () => chain }) } };
+  const ctx = { db: { query, get: async (id: string) => saved.find((r) => r._id === id) } };
   return validateReceiptData(ctx as never, "user" as never, "hash", {
     receiptId: "new" as never, storeName: "Tesco", total, purchaseDate: DATE, imageQuality: 90,
   });
@@ -33,5 +34,14 @@ describe("receipt points rules", () => {
 
   it("still lets a receipt earn if the earlier copy never did", async () => {
     expect((await validate([receipt("a", 9, false)], 9)).isValid).toBe(true);
+  });
+
+  it("still recognises a receipt whose total was edited after it earned", async () => {
+    const result = await validate([receipt("a", 9.01, true, 9)], 9);
+    expect(result.flags).toEqual(["duplicate_receipt"]);
+  });
+
+  it("does not count refused photos towards the daily limit", async () => {
+    expect((await validate([receipt("a", 5), receipt("b", 7, false)], 9)).isValid).toBe(true);
   });
 });

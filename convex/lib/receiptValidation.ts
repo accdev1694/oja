@@ -71,7 +71,8 @@ interface ReceiptIdentity {
   purchaseDate?: string | number;
 }
 
-const MAX_SCANS_PER_DAY = 2;
+const MAX_EARNING_SCANS_PER_DAY = 2;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const storeKey = (name?: string) =>
   normalizeStoreName(name ?? "") ?? (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -95,6 +96,29 @@ interface OcrData {
   storeName?: string;
   total: number;
   items?: { unitPrice: number }[];
+}
+
+async function hasAlreadyEarned(
+  ctx: GenericMutationCtx<DataModel>,
+  userId: Id<"users">,
+  receipt: OcrData
+): Promise<boolean> {
+  if (!receipt.purchaseDate) return false;
+  const dayStart = Date.parse(dayKey(receipt.purchaseDate));
+  const sameDay = await ctx.db
+    .query("receiptHashes")
+    .withIndex("by_user_and_date", (q) =>
+      q.eq("userId", userId).gte("receiptDate", dayStart).lt("receiptDate", dayStart + DAY_MS)
+    )
+    .collect();
+
+  for (const seen of sameDay) {
+    if (seen.receiptId === receipt.receiptId) continue;
+    const scanned = { storeName: seen.storeName, total: seen.totalAmount, purchaseDate: seen.receiptDate };
+    if (!isSameReceipt(scanned, receipt)) continue;
+    if ((await ctx.db.get(seen.receiptId))?.earnedPoints) return true;
+  }
+  return false;
 }
 
 export async function validateReceiptData(
@@ -162,29 +186,30 @@ export async function validateReceiptData(
     .filter((q) => q.eq(q.field("userId"), userId))
     .collect();
     
-  const earlierToday = todayScans.filter((scan) => scan._id !== ocrData.receiptId);
-  if (earlierToday.length >= MAX_SCANS_PER_DAY) {
+  // Only receipts that earned use up the allowance, so a refused photo does not
+  const earnedToday = todayScans.filter((scan) => scan.earnedPoints && scan._id !== ocrData.receiptId);
+  if (earnedToday.length >= MAX_EARNING_SCANS_PER_DAY) {
     isValid = false;
-    reason = `Daily receipt scanning limit reached (max ${MAX_SCANS_PER_DAY} per day).`;
+    reason = `Daily receipt points limit reached (max ${MAX_EARNING_SCANS_PER_DAY} per day).`;
     flags.push("rate_limited");
     return { isValid, flags, reason };
   }
 
-  // 6. Recent receipts, for the checks below
-  const recentScans = await ctx.db
-    .query("receipts")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .order("desc")
-    .take(50);
-  const earlier = recentScans.filter((scan) => scan._id !== ocrData.receiptId);
-
-  // 7. A receipt that has already earned cannot earn again from a new photo
-  if (earlier.some((scan) => scan.earnedPoints && isSameReceipt(scan, ocrData))) {
+  // 6. A receipt that has already earned cannot earn again from a new photo.
+  // Matched on what was recorded at scan time, which later edits cannot change.
+  if (await hasAlreadyEarned(ctx, userId, ocrData)) {
     flags.push("duplicate_receipt");
     return { isValid: false, flags, reason: "This receipt has already earned points." };
   }
 
-  if (detectAnomalousPattern(earlier.slice(0, 10), ocrData)) {
+  // 7. Pattern Detection
+  const recentScans = await ctx.db
+    .query("receipts")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .order("desc")
+    .take(10);
+
+  if (detectAnomalousPattern(recentScans, ocrData)) {
     flags.push("anomalous_pattern");
   }
 

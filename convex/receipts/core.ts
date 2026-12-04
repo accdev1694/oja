@@ -321,9 +321,9 @@ export const update = mutation({
         userId: user._id,
         imageHash: args.imageHash,
         receiptId: args.id,
-        storeName: args.storeName,
-        receiptDate: args.purchaseDate,
-        totalAmount: args.total,
+        storeName: args.storeName ?? receipt.storeName,
+        receiptDate: args.purchaseDate ?? receipt.purchaseDate,
+        totalAmount: args.total ?? receipt.total,
         ocrConfidence: args.imageQuality,
         firstSeenAt: Date.now(),
         createdAt: Date.now(),
@@ -386,7 +386,7 @@ export const remove = mutation({
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique();
     if (!user || receipt.userId !== user._id) throw new Error("Unauthorized");
 
-    if (receipt.earnedPoints && receipt.pointsEarned && receipt.pointsEarned > 0) {
+    if (!receipt.isHidden && receipt.earnedPoints && receipt.pointsEarned && receipt.pointsEarned > 0) {
       await ctx.runMutation(internal.points.refundPoints, {
         userId: user._id,
         receiptId: args.id,
