@@ -260,6 +260,16 @@ export default function ScanScreen() {
         onClose={() => setViewingProduct(null)}
         onAddToList={commit.handleModalAddToList}
         onAddToPantry={commit.handleModalAddToPantry}
+        isAddingSide={productScanner.isAddingSide}
+        onAddSide={async () => {
+          if (!viewingProduct) return null;
+          const result = await productScanner.addSide(viewingProduct.product);
+          if (!result) return null;
+          if ("error" in result) return result.error;
+          // Left closed if the user dismissed it while the photo was being read
+          setViewingProduct((open) => (open?.product.imageStorageId === result.product.imageStorageId ? { ...open, product: result.product } : open));
+          return null;
+        }}
       />
 
       <AddToListPickerModal

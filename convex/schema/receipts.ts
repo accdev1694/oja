@@ -17,7 +17,18 @@ export const receiptDetailsValidator = v.object({
 });
 
 /** What the server itself read from a photo. Only this can earn points. */
+/** An item line as the server read it from the photo. Only these are ever shared. */
+const readLineValidator = v.object({
+  name: v.string(),
+  quantity: v.number(),
+  unitPrice: v.number(),
+  category: v.optional(v.string()),
+  size: v.optional(v.string()),
+  unit: v.optional(v.string()),
+});
+
 export const receiptReadingFields = {
+  readLines: v.optional(v.array(readLineValidator)),
   imageHash: v.string(),
   storeName: v.string(),
   total: v.number(),
@@ -72,6 +83,13 @@ export const receiptTables = {
         confidence: v.optional(v.number()), // 0-100 AI confidence score
       })
     ),
+
+    // The server's own reading of the item lines. `items` can be edited by the app
+    readLines: v.optional(v.array(readLineValidator)),
+    // The shop and date the server read, used when sharing. The app can edit the others
+    readStoreName: v.optional(v.string()),
+    readPurchaseDate: v.optional(v.number()),
+    sharedAt: v.optional(v.number()), // Set once: a receipt's prices are shared a single time
 
     // Time, receipt number, payment, change, VAT table and discounts
     details: v.optional(receiptDetailsValidator),

@@ -209,7 +209,9 @@ export async function learnMapping(
     await ctx.db.patch(existing._id, {
       canonicalName,
       canonicalCategory: category,
-      confirmationCount: existing.confirmationCount + 1,
+      // Counts people agreeing: a new meaning starts over, and repeats by one person add nothing
+      confirmationCount:
+        existing.canonicalName !== canonicalName ? 1 : existing.confirmationCount + (existing.lastConfirmedBy === userId ? 0 : 1),
       lastConfirmedAt: now,
       lastConfirmedBy: userId,
       typicalPriceMin: existing.typicalPriceMin

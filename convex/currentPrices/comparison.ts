@@ -1,13 +1,19 @@
 import { v } from "convex/values";
-import { query, internalQuery } from "../_generated/server";
+import { query, internalQuery, QueryCtx } from "../_generated/server";
 import { getCurrentUser } from "../lib/auth";
+
+/** Prices someone paid. Rows with no reports are AI guesses and are left out. */
+async function paidPrices(ctx: QueryCtx, normalizedName: string) {
+  const rows = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
+  return rows.filter((row) => row.reportCount !== 0);
+}
 
 export const getEstimate = query({
   args: { itemName: v.string() },
   handler: async (ctx, args) => {
     if (!(await getCurrentUser(ctx))) return null;
     const normalizedName = args.itemName.toLowerCase().trim();
-    const prices = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
+    const prices = await paidPrices(ctx, normalizedName);
     if (prices.length === 0) return null;
 
     const sorted = [...prices].sort((a, b) => a.unitPrice - b.unitPrice);
@@ -33,7 +39,7 @@ export const batchGetEstimates = query({
     const results: Record<string, { cheapest: number; storeName: string; average: number; confidence?: number } | null> = {};
     for (const name of args.itemNames) {
       const normalizedName = name.toLowerCase().trim();
-      const prices = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
+      const prices = await paidPrices(ctx, normalizedName);
       if (prices.length === 0) {
         results[name] = null;
         continue;
@@ -59,7 +65,7 @@ export const getComparisonByStores = query({
       return { byStore: result, cheapestStore: null, cheapestPrice: null, averagePrice: null, storesWithData: 0 };
     }
     const normalizedName = args.itemName.toLowerCase().trim();
-    const allPrices = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", normalizedName)).collect();
+    const allPrices = await paidPrices(ctx, normalizedName);
     const sizeFilteredPrices = args.size ? allPrices.filter((p) => p.size === args.size) : allPrices;
 
     for (const storeId of args.storeIds) {

@@ -12,6 +12,8 @@ export const pricingTables = {
     storeName: v.string(),
     normalizedStoreId: v.optional(v.string()),  // Normalized store ID (e.g., "tesco", "sainsburys")
     region: v.optional(v.string()), // Postcode area (Phase 2)
+    // The shop an AI estimate was asked for. Never normalizedStoreId: that marks a price paid there
+    estimateStoreId: v.optional(v.string()),
 
     // Price data
     unitPrice: v.number(),         // Most recent single report (existing field)
@@ -30,6 +32,25 @@ export const pricingTables = {
     .index("by_item_store_region", ["normalizedName", "storeName", "region"])
     .index("by_store", ["storeName"])
     .index("by_updated", ["updatedAt"]),
+
+  // UK prices from Open Prices (ODbL), kept apart from our own data
+  openPrices: defineTable({
+    sourceId: v.number(),
+    itemName: v.string(),
+    nameKey: v.string(), // the name's words in a fixed order
+    brandKey: v.string(), // the same with the brand's words
+    brand: v.optional(v.string()),
+    size: v.optional(v.string()),
+    price: v.number(),
+    date: v.number(),
+    storeId: v.optional(v.string()),
+    storeName: v.optional(v.string()),
+    postcode: v.optional(v.string()),
+  })
+    .index("by_source", ["sourceId"])
+    .index("by_name_key", ["nameKey"])
+    .index("by_brand_key", ["brandKey"])
+    .index("by_date", ["date"]),
 
   // Price history tracking
   priceHistory: defineTable({
@@ -89,6 +110,7 @@ export const pricingTables = {
 
   // Item variants (size-aware pricing + community product catalog)
   itemVariants: defineTable({
+    lastPriceDate: v.optional(v.number()), // when the receipt behind estimatedPrice was printed
     baseItem: v.string(),            // "milk" (normalized)
     variantName: v.string(),         // "Whole Milk 2 Pints"
     size: v.string(),                // "2 pints"

@@ -121,7 +121,8 @@ export const searchItems = query({
             .collect()
         : [];
 
-    const allPriceRecords = [...priceRecords, ...priceRecordsNormalized];
+    // AI estimates are not prices anyone paid
+    const allPriceRecords = [...priceRecords, ...priceRecordsNormalized].filter((r) => r.reportCount > 0);
 
     // Group by normalizedName to pick best price per item
     const pricesByItem = new Map<

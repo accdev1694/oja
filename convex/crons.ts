@@ -245,4 +245,12 @@ crons.weekly(
   { day: "friday" }
 );
 
+// UK shelf prices from Open Prices (ODbL)
+crons.daily(
+  "import-open-prices",
+  { hourUTC: 3, minuteUTC: 40 },
+  internal.openPrices.importUk,
+  { maxPages: 30 }
+);
+
 export default crons;

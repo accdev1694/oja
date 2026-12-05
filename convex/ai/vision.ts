@@ -17,7 +17,11 @@ import { sanitizeReceiptDetails } from "../lib/receiptDetails";
 import { receiptPrompt } from "./receiptPrompt";
 import { duplicateRejection } from "../receipts/duplicates";
 import { retakeRejection } from "../receipts/retakes";
+import { toReadLines } from "../receipts/readLines";
+import { storedImageBase64 } from "./imageData";
 import { knownPrice } from "../lib/knownPrice";
+import { boundedGuess } from "../lib/priceAnchors";
+import { priceEvidence } from "../priceEvidence";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -193,6 +197,7 @@ export const parseReceipt = action({
         total: header.total,
         purchaseDate: header.purchaseDate,
         details,
+        readLines: toReadLines(items),
       });
 
       return {
@@ -223,6 +228,8 @@ export const parseReceipt = action({
 export const scanProduct = action({
   args: {
     storageId: v.string(),
+    // A second photo of the same product, such as the side that shows the size
+    otherSideStorageId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Check per-user monthly cap
@@ -242,21 +249,8 @@ export const scanProduct = action({
     }
 
     try {
-      const imageUrl = await ctx.storage.getUrl(args.storageId);
-      if (!imageUrl) {
-        throw new Error("Failed to get image URL");
-      }
-
-      const response = await fetch(imageUrl);
-      const arrayBuffer = await response.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
-      const CHUNK = 8192;
-      const chunks: string[] = [];
-      for (let i = 0; i < bytes.byteLength; i += CHUNK) {
-        const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.byteLength));
-        chunks.push(String.fromCharCode(...slice));
-      }
-      const base64Image = btoa(chunks.join(""));
+      const sides = [args.storageId, ...(args.otherSideStorageId ? [args.otherSideStorageId] : [])];
+      const images = await Promise.all(sides.map((id) => storedImageBase64(ctx, id)));
 
       const productPrompt = `You are a UK grocery product identifier. Analyse this photo and extract details.
 The photo shows a physical product (front, back, or side) or loose items.
@@ -277,6 +271,7 @@ RULES:
 - "size" must be ONE metric measurement. Prefer: ml, L, g, kg, pints, pack. If label shows both metric and imperial (e.g. "227g (8oz)"), use ONLY the metric value ("227g"). Never include both.
 - Total display will be "{size} {name}" so keep both concise. When truncated, product type is more important than brand.
 
+${images.length > 1 ? "\nYou are given two photos of ONE product from different sides. Combine what both show into a single answer.\n" : ""}
 Return ONLY valid JSON.`;
 
       const { result: parsed, metrics: aiMetrics } = await withAIFallbackInstrumented(
@@ -285,13 +280,13 @@ Return ONLY valid JSON.`;
           const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
           const result = await model.generateContent([
             { text: productPrompt },
-            { inlineData: { mimeType: "image/jpeg", data: base64Image } },
+            ...images.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } })),
           ]);
           const metrics = metricsFromGemini(result.response.usageMetadata, true);
           return { result: JSON.parse(stripCodeBlocks(result.response.text().trim())), metrics };
         },
         async () => {
-          const { result: text, metrics } = await openaiVisionGenerateInstrumented(productPrompt, base64Image);
+          const { result: text, metrics } = await openaiVisionGenerateInstrumented(productPrompt, images);
           return { result: JSON.parse(stripCodeBlocks(text)), metrics };
         }
       );
@@ -325,6 +320,7 @@ Return ONLY valid JSON.`;
       // Matched on the uncut name: a dropped last word can name a different product
       const fullName = typeof parsed.name === "string" ? parsed.name : name;
       const paid = await knownPrice(ctx, { name: fullName, brand, size }).catch(() => undefined);
+      const related = paid === undefined ? (await priceEvidence(ctx, { name: fullName, brand, size }).catch(() => undefined))?.anchor : undefined;
 
       return {
         success: true,
@@ -334,7 +330,7 @@ Return ONLY valid JSON.`;
         size,
         unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
         brand,
-        estimatedPrice: paid ?? guess,
+        estimatedPrice: paid ?? boundedGuess(guess, related),
         priceFromReceipt: paid !== undefined,
         confidence,
         sizeSource: typeof parsed.sizeSource === "string" ? parsed.sizeSource : "unknown",

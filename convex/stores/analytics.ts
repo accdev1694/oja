@@ -163,7 +163,7 @@ export const getBestDealsFound = query({
     // Build a lookup map: normalizedName -> prices[]
     const pricesByItem = new Map<string, typeof allCurrentPrices>();
     for (const cp of allCurrentPrices) {
-      if (itemNames.includes(cp.normalizedName)) {
+      if (cp.reportCount > 0 && itemNames.includes(cp.normalizedName)) {
         const existing = pricesByItem.get(cp.normalizedName) ?? [];
         existing.push(cp);
         pricesByItem.set(cp.normalizedName, existing);
@@ -326,7 +326,7 @@ export const getStoreRecommendation = query({
     // Build a lookup map: normalizedName -> prices[]
     const pricesByItemForRec = new Map<string, typeof allPricesForRecommendation>();
     for (const cp of allPricesForRecommendation) {
-      if (spendingItemNames.includes(cp.normalizedName)) {
+      if (cp.reportCount > 0 && spendingItemNames.includes(cp.normalizedName)) {
         const existing = pricesByItemForRec.get(cp.normalizedName) ?? [];
         existing.push(cp);
         pricesByItemForRec.set(cp.normalizedName, existing);

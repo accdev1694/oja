@@ -150,7 +150,7 @@ export async function openaiGenerateInstrumented(prompt: string, options?: { tem
 /**
  * Run a prompt with an image through OpenAI and return result + metrics.
  */
-export async function openaiVisionGenerateInstrumented(prompt: string, base64Image: string, options?: { temperature?: number; maxTokens?: number }): Promise<InstrumentedResult<string>> {
+export async function openaiVisionGenerateInstrumented(prompt: string, images: string | string[], options?: { temperature?: number; maxTokens?: number }): Promise<InstrumentedResult<string>> {
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [
@@ -158,10 +158,10 @@ export async function openaiVisionGenerateInstrumented(prompt: string, base64Ima
         role: "user",
         content: [
           { type: "text", text: prompt },
-          {
-            type: "image_url",
-            image_url: { url: `data:image/jpeg;base64,${base64Image}` },
-          },
+          ...[images].flat().map((data) => ({
+            type: "image_url" as const,
+            image_url: { url: `data:image/jpeg;base64,${data}` },
+          })),
         ],
       },
     ],

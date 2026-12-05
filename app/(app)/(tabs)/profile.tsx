@@ -12,6 +12,7 @@ import {
   GlassScreen, GlassCard, GlassButton, GlassModal, GlassInput, SimpleHeader,
   SkeletonCard, AnimatedSection, colors, typography, spacing, useGlassAlert, AlertButton,
 } from "@/components/ui/glass";
+import { OpenPricesCredit } from "@/components/pricing/OpenPricesCredit";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { isGenericName } from "@/lib/names";
@@ -298,6 +299,8 @@ export default function ProfileScreen() {
         <NavigationLinks router={router} convexUser={convexUser} myAdminPerms={myAdminPerms} subscription={subscription} pointsBalance={pointsBalance} aiUsage={aiUsage} outOfStockItems={outOfStockItems} lowStockItems={lowStockItems} handleSupportPress={handleSupportPress} animationDelay={150} />
 
         <AnimatedSection animation="fadeInDown" duration={400} delay={200}>
+          <OpenPricesCredit />
+
           <View style={styles.signOutSection}>
             <GlassButton variant="danger" size="lg" icon="logout" onPress={handleSignOut}>Sign Out</GlassButton>
           </View>

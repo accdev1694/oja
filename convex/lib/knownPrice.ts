@@ -3,26 +3,11 @@
 import { v } from "convex/values";
 import { ActionCtx, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { normalizeItemName } from "./fuzzyMatch";
+import { productWords, SIZE_IN_NAME } from "./productWords";
+import { nameKeys } from "../priceEvidence";
 import { isSameSize, sizeLabel } from "./sameSize";
 
 const RECENT = 300;
-
-// Receipt names often start with the printed size, which is compared on its own.
-// Pack counts stay as words: a 4pk is not a single item
-const SIZE_IN_NAME = /\b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?)\b/gi;
-
-const words = (text: string) =>
-  [...new Set(text.replace(SIZE_IN_NAME, " ").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
-
-/** Shared prices are keyed on the printed name, which usually leads with the brand. */
-function sharedKeys({ name, brand }: Product): string[] {
-  const scanned = name.toLowerCase().trim();
-  const maker = brand?.toLowerCase().trim();
-  if (!maker) return [scanned];
-  const rest = scanned.replace(maker, " ").replace(/\s+/g, " ").trim();
-  return [...new Set([scanned, `${maker} ${rest}`.trim()])];
-}
 
 interface Product {
   name: string;
@@ -40,7 +25,7 @@ function isSameProduct(scan: Product, row: { itemName: string; size?: string; un
   if (!scan.size || !size || !isSameSize(scan.size, size)) return false;
   // A size printed in the name must agree with the size scanned
   if (row.itemName.match(SIZE_IN_NAME)?.some((named) => !isSameSize(scan.size!, named))) return false;
-  return words(row.itemName) === words(`${scan.name} ${scan.brand ?? ""}`);
+  return productWords(row.itemName) === productWords(`${scan.name} ${scan.brand ?? ""}`);
 }
 
 export const find = internalQuery({
@@ -58,7 +43,7 @@ export const find = internalQuery({
 
     // Otherwise the latest price from anyone's receipt. Rows with no reports are estimates
     const shared = [];
-    for (const key of sharedKeys(scan)) {
+    for (const key of nameKeys(scan.name, scan.brand, scan.size)) {
       shared.push(...(await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", key)).take(RECENT)));
     }
     const seen = shared
