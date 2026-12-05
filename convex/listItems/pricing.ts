@@ -272,15 +272,23 @@ export const getForRefine = internalQuery({
 });
 
 export const applyRefinedPrice = internalMutation({
-  args: { itemId: v.id("listItems"), price: v.number(), size: v.optional(v.string()) },
+  args: {
+    itemId: v.id("listItems"),
+    price: v.number(),
+    size: v.optional(v.string()),
+    /** Set when the price is a paid one rather than the AI's */
+    priceSource: v.optional(v.union(v.literal("personal"), v.literal("crowdsourced"))),
+  },
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.itemId);
     // Re-check: the user may have typed a price, ticked it off or resized it meanwhile
     if (!item || !isRefinable(item) || item.size !== args.size) return false;
-    if (!(args.price > 0) || args.price === item.estimatedPrice) return false;
+    // The same figure is still worth writing when it now has a real source
+    if (!(args.price > 0) || (args.price === item.estimatedPrice && !args.priceSource)) return false;
     await ctx.db.patch(args.itemId, {
       estimatedPrice: args.price,
-      priceConfidence: 0.5,
+      ...(args.priceSource && { priceSource: args.priceSource }),
+      priceConfidence: args.priceSource ? 0.8 : 0.5,
       updatedAt: Date.now(),
     });
     await recalculateListTotal(ctx, item.listId);

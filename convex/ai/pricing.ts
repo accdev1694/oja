@@ -10,7 +10,7 @@ import {
   GeminiQuotaExhaustedError,
 } from "./shared";
 import { pricePrompt } from "./pricePrompt";
-import { boundedGuess, isFirm } from "../lib/priceAnchors";
+import { Anchor, boundedGuess, isFirm } from "../lib/priceAnchors";
 import { priceEvidence, Priced } from "../priceEvidence";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
@@ -19,6 +19,12 @@ import { chunk, parseJsonArray, runJsonBatches, trackBatchUsage } from "./batche
 import { isSameSize, sizeLabel } from "../lib/sameSize";
 
 const VARIANT_BATCH_SIZE = 10;
+
+type PaidSource = "personal" | "crowdsourced";
+
+/** A price taken straight from evidence is a paid one, but only on the pack it was paid for. */
+const paidSource = (anchor: Anchor, size?: string): PaidSource | undefined =>
+  size ? (anchor.source === "own" ? "personal" : "crowdsourced") : undefined;
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
 
@@ -136,12 +142,14 @@ export const estimateItemPrice = action({
     const known: Priced = await priceEvidence(ctx, { name: args.itemName, size, storeName: args.storeName }).catch(() => ({ lines: [] }));
     const { anchor } = known;
     // What is still answered when the AI cannot be asked
+    const ownPack = pack(args.itemName, size ?? anchor?.size, size ? args.unit : undefined);
     const fromEvidence = anchor && isFirm(anchor)
       ? {
           estimatedPrice: anchor.price,
+          priceSource: paidSource(anchor, ownPack.defaultSize),
           category: normalizeCategory("Other"),
           hasVariants: false,
-          ...pack(args.itemName, size ?? anchor.size, size ? args.unit : undefined),
+          ...ownPack,
         }
       : null;
 
@@ -220,11 +228,15 @@ export const estimateItemPrice = action({
         });
       }
 
+      const answered = pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit);
+
       return {
         estimatedPrice: price ?? undefined,
+        // Unset means the AI's own figure
+        priceSource: anchor && isFirm(anchor) ? paidSource(anchor, priced && answered.defaultSize) : undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
-        ...pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit),
+        ...answered,
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);
@@ -248,8 +260,9 @@ export const refineListItemPrice = action({
     if (!item) return { updated: false };
 
     let price = item.cachedPrice;
+    let priceSource: PaidSource | undefined;
     if (price === undefined) {
-      const estimate: { estimatedPrice?: number; defaultSize?: string; defaultUnit?: string } | null =
+      const estimate: { estimatedPrice?: number; priceSource?: PaidSource; defaultSize?: string; defaultUnit?: string } | null =
         await ctx.runAction(api.ai.estimateItemPrice, {
           itemName: item.name,
           storeName: item.storeName,
@@ -260,12 +273,14 @@ export const refineListItemPrice = action({
       const priced = sizeLabel(estimate?.defaultSize, estimate?.defaultUnit);
       if (wanted && priced && !isSameSize(wanted, priced)) return { updated: false };
       price = estimate?.estimatedPrice;
+      priceSource = estimate?.priceSource;
     }
     if (typeof price !== "number" || !(price > 0)) return { updated: false };
 
     const updated: boolean = await ctx.runMutation(internal.listItems.applyRefinedPrice, {
       itemId: args.itemId,
       price,
+      priceSource,
       size: item.size,
     });
     return updated ? { updated, price } : { updated };

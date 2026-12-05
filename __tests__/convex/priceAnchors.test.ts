@@ -61,6 +61,12 @@ describe("a price anchored on real evidence", () => {
     expect([area("UK"), area("United Kingdom"), area("GB")]).toEqual([undefined, undefined, undefined]);
   });
 
+  it("calls a price yours only when every price behind it is", () => {
+    const mine = row({ source: "own", storeId: "tesco", region: "SW9" });
+    expect(price([mine])?.source).toBe("own");
+    expect(price([mine, row({ storeId: "waitrose" }), row({ storeId: "lidl" })])?.source).toBe("shared");
+  });
+
   it("reads a postcode area from either form", () => {
     expect([area("SW1A 1AA"), area("sw9"), area(undefined)]).toEqual(["SW", "SW", undefined]);
   });
