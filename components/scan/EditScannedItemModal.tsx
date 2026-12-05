@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { View, Text, TextInput, StyleSheet, Pressable } from "react-native";
+import { View, Text, TextInput, Pressable } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -7,10 +7,9 @@ import {
   GlassButton,
   GlassModal,
   colors,
-  typography,
-  spacing,
-  borderRadius,
 } from "@/components/ui/glass";
+import { AddSideButton } from "./AddSideButton";
+import { styles } from "./EditScannedItemModal.styles";
 import type { ScannedProduct } from "@/hooks/useProductScanner";
 import { cleanItemForStorage } from "@/convex/lib/itemNameParser";
 
@@ -33,11 +32,14 @@ export interface EditScannedItemModalProps {
   onClose: () => void;
   onAddToList: (editedProduct: EditedScannedItem) => void;
   onAddToPantry: (editedProduct: EditedScannedItem) => void;
+  /** Omit to hide the second-side button */
+  onAddSide?: () => Promise<string | null>;
+  isAddingSide?: boolean;
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
-export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPantry }: EditScannedItemModalProps) {
+export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPantry, onAddSide, isAddingSide = false }: EditScannedItemModalProps) {
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("1");
   const [editPrice, setEditPrice] = useState("");
@@ -158,6 +160,8 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
           {confidenceLabel} ({product?.confidence ?? 0}%)
         </Text>
       </View>
+
+      {onAddSide && product?.imageStorageId ? <AddSideButton key={product.imageStorageId} isReading={isAddingSide} onPress={onAddSide} /> : null}
 
       {/* Name input */}
       <View style={styles.inputGroup}>
@@ -282,118 +286,3 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
     </GlassModal>
   );
 }
-
-// ─── Styles ─────────────────────────────────────────────────────────────────
-
-const styles = StyleSheet.create({
-  header: {
-    alignItems: "center",
-    marginBottom: spacing.sm,
-  },
-  title: {
-    ...typography.headlineMedium,
-    color: colors.text.primary,
-    marginTop: spacing.sm,
-  },
-  subtitle: {
-    ...typography.bodySmall,
-    color: colors.text.secondary,
-    marginTop: spacing.xs,
-  },
-  confidenceRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.glass.backgroundStrong,
-    borderRadius: borderRadius.sm,
-    alignSelf: "center",
-  },
-  confidenceText: {
-    ...typography.labelSmall,
-    fontWeight: "600",
-  },
-  inputGroup: {
-    marginBottom: spacing.md,
-  },
-  inputRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-  },
-  labelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.xs,
-  },
-  inputLabel: {
-    ...typography.labelMedium,
-    color: colors.text.secondary,
-    marginBottom: spacing.xs,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.glass.background,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    paddingHorizontal: spacing.md,
-    height: 48,
-  },
-  inputContainerWarning: {
-    borderColor: colors.accent.warning,
-  },
-  textInput: {
-    flex: 1,
-    ...typography.bodyMedium,
-    color: colors.text.primary,
-  },
-  warningBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-  },
-  warningBadgeText: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: colors.accent.warning,
-  },
-  warningHint: {
-    ...typography.bodySmall,
-    color: colors.accent.warning,
-    marginTop: spacing.xs,
-    fontStyle: "italic",
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  actionButton: {
-    flex: 1,
-    paddingHorizontal: spacing.sm,
-  },
-  closeIcon: {
-    position: "absolute",
-    top: spacing.md,
-    right: spacing.md,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.glass.backgroundStrong,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 10,
-  },
-});

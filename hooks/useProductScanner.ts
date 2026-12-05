@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useScannerQueue } from "./scanner/useScannerQueue";
 import { useImageProcessor } from "./scanner/useImageProcessor";
 import { useImageCapture } from "./scanner/useImageCapture";
+import { useAddSide } from "./scanner/useAddSide";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types (public API — re-exported for consumers)
@@ -53,6 +54,9 @@ export function useProductScanner(options?: UseProductScannerOptions) {
     setLastError: queue.setLastError,
   });
 
+  // 4. A second side of a product already in the list
+  const side = useAddSide(queue.replaceByImage);
+
   return useMemo(
     () => ({
       scannedProducts: queue.scannedProducts,
@@ -65,6 +69,8 @@ export function useProductScanner(options?: UseProductScannerOptions) {
       updateProduct: queue.updateProduct,
       clearAll: queue.clearAll,
       clearLastError: queue.clearLastError,
+      addSide: side.addSide,
+      isAddingSide: side.isAddingSide,
     }),
     [
       queue.scannedProducts,
@@ -77,6 +83,8 @@ export function useProductScanner(options?: UseProductScannerOptions) {
       queue.updateProduct,
       queue.clearAll,
       queue.clearLastError,
+      side.addSide,
+      side.isAddingSide,
     ]
   );
 }

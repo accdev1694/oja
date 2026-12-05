@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { cleanItemForStorage } from "../lib/itemNameParser";
 
 /**
  * Shared price data is only taken from receipts the server read from a photo.
@@ -6,4 +7,30 @@ import type { Doc } from "../_generated/dataModel";
  */
 export function pricesCanBeShared(receipt: Pick<Doc<"receipts">, "details" | "fraudFlags">): boolean {
   return !!receipt.details && !receipt.fraudFlags?.includes("duplicate_hash");
+}
+
+type ReadLine = NonNullable<Doc<"receipts">["readLines"]>[number];
+type SavedLine = { name: string; unitPrice: number; size?: string; unit?: string };
+
+function lineKey(line: SavedLine) {
+  const { name, size } = cleanItemForStorage(line.name, line.size, line.unit);
+  const plain = (text?: string) => (text ?? "").toLowerCase().replace(/\s+/g, "");
+  return `${plain(name)}|${plain(size)}|${line.unitPrice.toFixed(2)}`;
+}
+
+/**
+ * The lines that may be shared: those the server read which the saved receipt
+ * still holds unchanged. Anything typed or edited in the app stays private, and
+ * what is returned is the server's reading, not the app's copy.
+ */
+export function sharedLines(
+  receipt: Pick<Doc<"receipts">, "details" | "fraudFlags" | "readLines">,
+  saved: SavedLine[],
+): ReadLine[] {
+  if (!pricesCanBeShared(receipt)) return [];
+  const unused = (receipt.readLines ?? []).map((line) => ({ line, key: lineKey(line) }));
+  return saved.flatMap((item) => {
+    const at = unused.findIndex((read) => read.key === lineKey(item));
+    return at < 0 ? [] : [unused.splice(at, 1)[0].line];
+  });
 }

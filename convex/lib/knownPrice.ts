@@ -16,12 +16,14 @@ const words = (text: string) =>
   [...new Set(text.replace(SIZE_IN_NAME, " ").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
 
 /** Shared prices are keyed on the printed name, which usually leads with the brand. */
-function sharedKeys({ name, brand }: Product): string[] {
+function sharedKeys({ name, brand, size }: Product): string[] {
   const scanned = name.toLowerCase().trim();
   const maker = brand?.toLowerCase().trim();
-  if (!maker) return [scanned];
-  const rest = scanned.replace(maker, " ").replace(/\s+/g, " ").trim();
-  return [...new Set([scanned, `${maker} ${rest}`.trim()])];
+  const rest = maker ? scanned.replace(maker, " ").replace(/\s+/g, " ").trim() : "";
+  const names = [...new Set([scanned, ...(maker ? [`${maker} ${rest}`.trim()] : [])])];
+  // Older rows kept the printed size in the name, before or after it
+  const printed = size?.toLowerCase().replace(/\s+/g, "");
+  return printed ? names.flatMap((key) => [key, `${printed} ${key}`, `${key} ${printed}`]) : names;
 }
 
 interface Product {

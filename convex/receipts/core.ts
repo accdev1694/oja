@@ -9,7 +9,8 @@ import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
 import { awardScanPoints } from "./award";
-import { pricesCanBeShared } from "./trust";
+import { sharedLines } from "./trust";
+import { adminEdit } from "./adminEdit";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
@@ -111,6 +112,7 @@ export const create = mutation({
     const receiptId = await ctx.db.insert("receipts", {
       userId: user._id,
       details: reading?.details,
+      readLines: reading?.readLines,
       listId: args.listId,
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
@@ -132,13 +134,14 @@ export const create = mutation({
       const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, photoHash, reading, cleanedItems);
       if (!isNewPhoto) return receiptId;
 
-      if (reading) {
+      const shared = reading ? sharedLines(reading, cleanedItems) : [];
+      if (shared.length > 0) {
         await enrichGlobalFromReceipt(ctx as MutationCtx, {
           userId: user._id,
           storeName: finalStoreName,
           normalizedStoreId: args.storeName ? (normalizeStoreName(args.storeName) ?? undefined) : undefined,
           purchaseDate: args.purchaseDate || now,
-          items: cleanedItems,
+          items: shared,
         });
       }
       await trackFunnelEvent(ctx, user._id, "first_scan");
@@ -180,7 +183,9 @@ export const update = mutation({
     const receipt = await ctx.db.get(args.id);
     if (!receipt) throw new Error("Receipt not found");
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique();
-    if (!user || receipt.userId !== user._id) throw new Error("Unauthorized");
+    if (!user) throw new Error("Unauthorized");
+    // The admin Receipts tab saves through here, so installed builds keep working
+    if (receipt.userId !== user._id) return await adminEdit(ctx, receipt, args);
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
@@ -219,13 +224,14 @@ export const update = mutation({
       const finalPurchaseDate = (updates.purchaseDate as number) || receipt.purchaseDate;
       const finalItems = (updates.items as typeof receipt.items) || receipt.items;
 
-      if (finalItems && finalItems.length > 0 && pricesCanBeShared(receipt)) {
+      const shared = sharedLines(receipt, finalItems ?? []);
+      if (shared.length > 0) {
         await enrichGlobalFromReceipt(ctx as MutationCtx, {
           userId: user._id,
           storeName: finalStoreName,
           normalizedStoreId: finalNormalizedStoreId,
           purchaseDate: finalPurchaseDate,
-          items: finalItems,
+          items: shared,
         });
       }
       await trackFunnelEvent(ctx, user._id, "first_scan");

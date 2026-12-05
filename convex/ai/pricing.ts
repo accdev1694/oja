@@ -35,7 +35,7 @@ export const generateItemVariants = action({
     ),
   },
   handler: async (ctx, args) => {
-    if (args.items.length === 0) return [];
+    if (args.items.length === 0 || !(await ctx.auth.getUserIdentity())) return [];
 
     // Check per-user monthly cap
     const usageCheck = await ctx.runQuery(api.aiUsage.canUseFeature, { feature: "item_variants" });
@@ -96,6 +96,9 @@ Return ONLY valid JSON array:
     } catch (trackErr) {
       console.error("[item variants] Failed to track AI usage:", trackErr);
     }
+
+    // Saved here with their estimates: prices the app sends back are not accepted
+    if (variants.length > 0) await ctx.runMutation(internal.itemVariants.bulkUpsertSeeded, { variants });
 
     return variants;
   },
@@ -222,7 +225,7 @@ Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "..
       }
 
       if (result.hasVariants && result.variants?.length > 0) {
-        await ctx.runMutation(api.itemVariants.bulkUpsert, {
+        await ctx.runMutation(internal.itemVariants.bulkUpsertSeeded, {
           variants: result.variants.map((variant: ParsedVariant) => ({
             baseItem: result.normalizedName || normalizedName,
             variantName: variant.variantName,

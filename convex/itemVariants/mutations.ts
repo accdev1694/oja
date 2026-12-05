@@ -1,5 +1,5 @@
-import { v } from "convex/values";
-import { mutation } from "../_generated/server";
+import { Infer, v } from "convex/values";
+import { internalMutation, mutation, MutationCtx } from "../_generated/server";
 import {
   isValidProductName,
   variantKey,
@@ -13,7 +13,7 @@ import { requireCurrentUser } from "../lib/auth";
  * Insert a new variant (from AI seeding or receipt discovery).
  * Skips duplicates (same baseItem + variantName).
  */
-export const upsert = mutation({
+export const upsert = internalMutation({
   args: {
     baseItem: v.string(),
     variantName: v.string(),
@@ -25,7 +25,6 @@ export const upsert = mutation({
     estimatedPrice: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireCurrentUser(ctx);
     // Canonicalize name/size/unit — rejects bare-number sizes like "250"
     // that would otherwise leak into the global catalogue.
     const cleaned = cleanItemForStorage(args.variantName, args.size, args.unit);
@@ -98,6 +97,7 @@ export const enrichFromScan = mutation({
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
     // Canonicalize upfront. Use productName-or-baseItem as the seed name so
     // the parser can split "250" + "g" into "250g" before it reaches the DB.
     const cleaned = cleanItemForStorage(
@@ -123,15 +123,12 @@ export const enrichFromScan = mutation({
     const nameValid = isValidProductName(args.productName ?? args.baseItem);
     const communityEnrich = confidenceOk && nameValid;
 
-    // Track funnel event if user is authenticated
-    if (identity) {
-      const user = await ctx.db
-        .query("users")
-        .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
-        .unique();
-      if (user) {
-        await trackFunnelEvent(ctx, user._id, "first_scan");
-      }
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+    if (user) {
+      await trackFunnelEvent(ctx, user._id, "first_scan");
     }
 
     // Try exact baseItem match first
@@ -229,74 +226,89 @@ export const enrichFromScan = mutation({
   },
 });
 
-/**
- * Bulk insert variants (used by AI seeding after onboarding).
- */
-export const bulkUpsert = mutation({
-  args: {
-    variants: v.array(
-      v.object({
-        baseItem: v.string(),
-        variantName: v.string(),
-        size: v.string(),
-        unit: v.string(),
-        category: v.string(),
-        source: v.string(),
-        commonality: v.optional(v.number()),
-        estimatedPrice: v.optional(v.number()),
-      })
-    ),
-  },
-  handler: async (ctx, args) => {
-    await requireCurrentUser(ctx);
-    let inserted = 0;
-    let updated = 0;
+const variantFields = v.array(
+  v.object({
+    baseItem: v.string(),
+    variantName: v.string(),
+    size: v.string(),
+    unit: v.string(),
+    category: v.string(),
+    source: v.string(),
+    commonality: v.optional(v.number()),
+    estimatedPrice: v.optional(v.number()),
+  })
+);
 
-    let skipped = 0;
+async function writeVariants(ctx: MutationCtx, variants: Infer<typeof variantFields>) {
+  let inserted = 0;
+  let updated = 0;
 
-    for (const variant of args.variants) {
-      // Canonicalize before touching the table. Silently skip (don't throw)
-      // on bad rows — bulk callers shouldn't fail the whole batch for one
-      // malformed item, and pollution here affects every future seed.
-      const cleaned = cleanItemForStorage(variant.variantName, variant.size, variant.unit);
-      if (!cleaned.size || !cleaned.unit) {
-        skipped++;
-        continue;
-      }
-      const normalizedBase = variant.baseItem.toLowerCase().trim();
+  let skipped = 0;
 
-      const existing = await ctx.db
-        .query("itemVariants")
-        .withIndex("by_base_item", (q) => q.eq("baseItem", normalizedBase))
-        .collect();
+  for (const variant of variants) {
+    // Canonicalize before touching the table. Silently skip (don't throw)
+    // on bad rows — bulk callers shouldn't fail the whole batch for one
+    // malformed item, and pollution here affects every future seed.
+    const cleaned = cleanItemForStorage(variant.variantName, variant.size, variant.unit);
+    if (!cleaned.size || !cleaned.unit) {
+      skipped++;
+      continue;
+    }
+    const normalizedBase = variant.baseItem.toLowerCase().trim();
 
-      const duplicate = existing.find(
-        (v) => v.variantName.toLowerCase() === cleaned.name.toLowerCase()
-      );
+    const existing = await ctx.db
+      .query("itemVariants")
+      .withIndex("by_base_item", (q) => q.eq("baseItem", normalizedBase))
+      .collect();
 
-      if (duplicate) {
-        // Update estimatedPrice if provided and not already set
-        if (variant.estimatedPrice != null && duplicate.estimatedPrice == null) {
-          await ctx.db.patch(duplicate._id, {
-            estimatedPrice: variant.estimatedPrice,
-          });
-          updated++;
-        }
-      } else {
-        await ctx.db.insert("itemVariants", {
-          baseItem: normalizedBase,
-          variantName: toGroceryTitleCase(cleaned.name),
-          size: cleaned.size,
-          unit: cleaned.unit,
-          category: variant.category,
-          source: variant.source,
-          commonality: variant.commonality,
+    const duplicate = existing.find(
+      (v) => v.variantName.toLowerCase() === cleaned.name.toLowerCase()
+    );
+
+    if (duplicate) {
+      // Update estimatedPrice if provided and not already set
+      if (variant.estimatedPrice != null && duplicate.estimatedPrice == null) {
+        await ctx.db.patch(duplicate._id, {
           estimatedPrice: variant.estimatedPrice,
         });
-        inserted++;
+        updated++;
       }
+    } else {
+      await ctx.db.insert("itemVariants", {
+        baseItem: normalizedBase,
+        variantName: toGroceryTitleCase(cleaned.name),
+        size: cleaned.size,
+        unit: cleaned.unit,
+        category: variant.category,
+        source: variant.source,
+        commonality: variant.commonality,
+        estimatedPrice: variant.estimatedPrice,
+      });
+      inserted++;
     }
+  }
 
-    return { inserted, updated, skipped };
+  return { inserted, updated, skipped };
+}
+
+const MAX_BATCH = 200;
+
+/**
+ * Called by the app after onboarding. Anything the app sends is untrusted, so it
+ * never sets a price or claims to come from a receipt.
+ */
+export const bulkUpsert = mutation({
+  args: { variants: variantFields },
+  handler: async (ctx, args) => {
+    await requireCurrentUser(ctx);
+    const variants = args.variants.slice(0, MAX_BATCH).map((variant) => ({ ...variant, source: "ai_seeded", estimatedPrice: undefined }));
+    return writeVariants(ctx, variants);
   },
 });
+
+/** AI seeding on the server, which keeps its price estimates. */
+export const bulkUpsertSeeded = internalMutation({
+  args: { variants: variantFields },
+  handler: async (ctx, args) => writeVariants(ctx, args.variants),
+});
+

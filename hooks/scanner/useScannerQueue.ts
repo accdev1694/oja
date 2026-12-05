@@ -116,6 +116,11 @@ export function useScannerQueue(onDuplicate?: (existing: ScannedProduct, duplica
     );
   }, []);
 
+  /** Replace the product scanned from this photo, wherever it now sits in the list */
+  const replaceByImage = useCallback((imageStorageId: string, product: ScannedProduct) => {
+    setScannedProducts((prev) => prev.map((p) => (p.imageStorageId === imageStorageId ? product : p)));
+  }, []);
+
   /** Manually add a product (e.g. from pantry browser) with dedup check */
   const addProduct = useCallback((product: ScannedProduct) => {
     if (checkDuplicate(product)) return false;
@@ -147,6 +152,7 @@ export function useScannerQueue(onDuplicate?: (existing: ScannedProduct, duplica
     addProduct,
     removeProduct,
     updateProduct,
+    replaceByImage,
     clearAll,
     clearLastError,
   };

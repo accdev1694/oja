@@ -11,7 +11,7 @@ interface ImageProcessorProps {
   setLastError: (msg: string | null) => void;
 }
 import { haptic } from "@/lib/haptics/safeHaptics";
-import { MAX_FILE_SIZE } from "./dedupHelpers";
+import { toScannedProduct, uploadImage } from "./scanPipeline";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Image upload + AI scan pipeline
@@ -36,28 +36,7 @@ export function useImageProcessor({ addPendingTile, removePending, promotePendin
       addPendingTile(uri);
 
       try {
-        // Upload image to Convex storage
-        const uploadUrl = await generateUploadUrl();
-        const imageResponse = await fetch(uri);
-        const blob = await imageResponse.blob();
-
-        // Security/Cost Control: Validate file size before upload
-        if (blob.size > MAX_FILE_SIZE) {
-          throw new Error("Image too large. Please take a closer photo (max 5MB).");
-        }
-
-        const uploadResponse = await fetch(uploadUrl, {
-          method: "POST",
-          headers: { "Content-Type": blob.type },
-          body: blob,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error("Upload failed");
-        }
-
-        const uploadedData = await uploadResponse.json();
-        const storageId = uploadedData.storageId;
+        const storageId = await uploadImage(uri, await generateUploadUrl());
 
         // Call AI to identify product
         const parsed = await scanProduct({ storageId });
@@ -70,27 +49,7 @@ export function useImageProcessor({ addPendingTile, removePending, promotePendin
           return null;
         }
 
-        let sizeSourceValue: "visible" | "estimated" | "unknown" | undefined = undefined;
-        if (typeof parsed.sizeSource === "string") {
-          if (parsed.sizeSource === "visible" || parsed.sizeSource === "estimated" || parsed.sizeSource === "unknown") {
-            sizeSourceValue = parsed.sizeSource;
-          }
-        }
-
-        const product: ScannedProduct = {
-          name: typeof parsed.name === "string" ? parsed.name : "Unknown Product",
-          category: typeof parsed.category === "string" ? parsed.category : "Other",
-          quantity: typeof parsed.quantity === "number" ? parsed.quantity : 1,
-          size: typeof parsed.size === "string" ? parsed.size : undefined,
-          unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
-          brand: typeof parsed.brand === "string" ? parsed.brand : undefined,
-          estimatedPrice: typeof parsed.estimatedPrice === "number" ? parsed.estimatedPrice : undefined,
-          confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0,
-          sizeSource: sizeSourceValue,
-          imageStorageId: String(storageId),
-          localImageUri: uri,
-          status: "ready",
-        };
+        const product = toScannedProduct(parsed, String(storageId), uri);
 
         // Client-side dedup: same normalised name (or >=92% similar) + matching size
         if (checkDuplicate(product)) {

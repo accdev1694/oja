@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "../_generated/server";
 import { normalizeStoreName } from "../lib/storeNormalizer";
-import { pricesCanBeShared } from "../receipts/trust";
+import { pricesCanBeShared, sharedLines } from "../receipts/trust";
 import { computeConfidence, computeWeightedAverage } from "../lib/priceValidator";
 import { isValidProductName } from "../lib/communityHelpers";
 import { toGroceryTitleCase } from "../lib/titleCase";
@@ -54,8 +54,7 @@ export const upsertFromReceipt = mutation({
     const normalizedStoreId = normalizeStoreName(receipt.storeName);
     const region = user.postcodePrefix || user.country || "UK";
 
-    for (const item of receipt.items) {
-      const normalizedName = item.name.toLowerCase().trim();
+    for (const item of sharedLines(receipt, receipt.items)) {
 
       // cleanItemForStorage is MANDATORY (CLAUDE.md rule #13): it canonicalises
       // bare-number sizes like "250" + "g" → "250g" so downstream writes never
@@ -63,6 +62,7 @@ export const upsertFromReceipt = mutation({
       // price upsert so currentPrices rows also get canonical size/unit —
       // previously only the itemVariants write used the cleaned pair.
       const cleanedVariant = cleanItemForStorage(item.name, item.size, item.unit);
+      const normalizedName = cleanedVariant.name.toLowerCase().trim();
       const canonicalSizeUnit =
         cleanedVariant.size && cleanedVariant.unit
           ? { size: cleanedVariant.size, unit: cleanedVariant.unit }
@@ -77,8 +77,10 @@ export const upsertFromReceipt = mutation({
 
       const daysSinceReceipt = Math.max(0, (now - receipt.purchaseDate) / (1000 * 60 * 60 * 24));
 
+      // Saving the receipt has already recorded this sighting, so do not count it twice
+      const counted = existing?.lastReportedBy === user._id && existing.lastSeenDate === receipt.purchaseDate && existing.unitPrice === item.unitPrice;
       if (existing) {
-        if (receipt.purchaseDate >= existing.lastSeenDate) {
+        if (!counted && receipt.purchaseDate >= existing.lastSeenDate) {
           const newReportCount = existing.reportCount + 1;
           const confidence = computeConfidence(newReportCount, daysSinceReceipt);
 

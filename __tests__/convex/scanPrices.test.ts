@@ -66,6 +66,12 @@ describe("the price offered on a product scan", () => {
     await expect(lookup([{ ...row, itemName: "415g Heinz Baked Beans" }], [])).resolves.toBe(1.4);
   });
 
+  it("looks for shared rows whose name carries the size", async () => {
+    const looked = lookup([], []);
+    await looked;
+    for (const key of ["415g heinz baked beans", "heinz baked beans 415g"]) expect(looked.asked).toContainEqual(["currentPrices", "by_item", key]);
+  });
+
   it("is not offered when the scan shows no size", async () => {
     await expect(lookup([{ ...row, size: undefined }], [], { size: undefined })).resolves.toBeNull();
   });
@@ -118,7 +124,7 @@ describe("saving a scanned product", () => {
 describe("a receipt match confirmed for a pantry item", () => {
   it("labels the price as paid, so a later scan guess cannot replace it", async () => {
     const pending = { userId: "u1", receiptId: "r1", receiptItemName: "Marker Set", receiptItemPrice: 1.55 };
-    const made = makeCtx({ users: [{ _id: "u1", clerkId: "c1" }] }, { m1: pending, r1: { trusted: false }, p1: { lastPrice: 1.2, priceSource: "ai_estimate" } });
+    const made = makeCtx({ users: [{ _id: "u1", clerkId: "c1" }] }, { m1: pending, r1: { items: [] }, p1: { lastPrice: 1.2, priceSource: "ai_estimate" } });
     const db = { ...made.ctx.db, normalizeId: (_table: string, id: string) => id, query: (table: string) => made.ctx.db.query(table) };
     await (confirmMatch as unknown as Handler)({ ...made.ctx, db }, { pendingMatchId: "m1", matchType: "pantry_item", itemId: "p1", canonicalName: "Marker Set" });
     expect(made.patch).toHaveBeenCalledWith("p1", expect.objectContaining({ lastPrice: 1.55, priceSource: "receipt" }));

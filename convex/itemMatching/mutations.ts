@@ -13,7 +13,7 @@ import {
   type ReceiptItem,
   type CandidateItem,
 } from "../lib/itemMatcher";
-import { pricesCanBeShared } from "../receipts/trust";
+import { sharedLines } from "../receipts/trust";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mutations
@@ -156,7 +156,7 @@ export const processReceiptMatching = mutation({
     for (const result of matched) {
       if (result.bestMatch) {
         // Learn this mapping for future use
-        if (pricesCanBeShared(receipt)) {
+        if (sharedLines(receipt, [result.receiptItem]).length > 0) {
           await learnMapping(
             ctx,
             storeId,
@@ -230,7 +230,8 @@ export const confirmMatch = mutation({
     const now = Date.now();
 
     // Learn this mapping
-    if (pricesCanBeShared(receipt)) {
+    const line = receipt.items.find((i) => i.name === pendingMatch.receiptItemName && i.unitPrice === pendingMatch.receiptItemPrice);
+    if (line && sharedLines(receipt, [line]).length > 0) {
       await learnMapping(
         ctx,
         storeId,
