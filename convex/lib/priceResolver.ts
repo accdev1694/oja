@@ -141,10 +141,12 @@ export async function resolvePrice(
   }
 
   // Layer 2: Crowdsourced currentPrices
-  const currentPrices = await ctx.db
+  const rows = await ctx.db
     .query("currentPrices")
     .withIndex("by_item", (q) => q.eq("normalizedName", normalizedItemName))
     .collect();
+  // Rows with no reports are AI guesses, not prices anyone paid
+  const currentPrices = rows.filter((p) => p.reportCount !== 0);
 
   if (currentPrices.length > 0) {
     // Use passed userRegion, or fetch from user only if needed

@@ -100,6 +100,7 @@ export const AddItemForm = memo(function AddItemForm({
     pendingEstimate,
   } = useItemPriceEstimation({
     itemName: newItemName,
+    storeName: listStoreName,
     itemVariants,
     setNewItemPrice,
   });

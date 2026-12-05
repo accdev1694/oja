@@ -9,6 +9,9 @@ import {
   enforceGeminiQuota,
   GeminiQuotaExhaustedError,
 } from "./shared";
+import { pricePrompt } from "./pricePrompt";
+import { boundedGuess, isFirm } from "../lib/priceAnchors";
+import { priceEvidence, Priced } from "../priceEvidence";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { normalizeCategory } from "../lib/categoryNormalizer";
 import { chunk, parseJsonArray, runJsonBatches, trackBatchUsage } from "./batches";
@@ -136,60 +139,17 @@ export const estimateItemPrice = action({
 
     const normalizedName = args.itemName.toLowerCase().trim();
 
-    // Fetch crowdsourced price context
-    let contextBlock = "";
-    let isAnchored = false;
-    try {
-      const crowdPrices = await ctx.runQuery(api.currentPrices.getByItemName, {
-        normalizedName,
-      });
-
-      const variants = await ctx.runQuery(api.itemVariants.getByBaseItem, {
-        baseItem: normalizedName,
-      });
-
-      // Filter to store-specific prices if store provided
-      const relevant = args.storeName
-        ? crowdPrices.filter(
-            (p) =>
-              p.storeName?.toLowerCase() === args.storeName?.toLowerCase() ||
-              p.normalizedStoreId === args.storeName
-          )
-        : crowdPrices;
-
-      const best = relevant.length > 0 ? relevant[0] : crowdPrices[0];
-
-      if (best) {
-        isAnchored = true;
-        contextBlock += "\nCommunity price data:";
-        if (args.storeName) contextBlock += `\n- Store: ${args.storeName}`;
-        if (args.postcodePrefix) contextBlock += `\n- Region: ${args.postcodePrefix}`;
-        if (best.averagePrice) contextBlock += `\n- Average price: \u00A3${best.averagePrice.toFixed(2)} (${best.reportCount} reports)`;
-        if (best.minPrice !== undefined && best.maxPrice !== undefined)
-          contextBlock += `\n- Price range: \u00A3${best.minPrice.toFixed(2)} - \u00A3${best.maxPrice.toFixed(2)}`;
-      }
-
-      if (variants.length > 0) {
-        const topVariants = [...variants]
-          .sort((a, b) => (b.scanCount || 0) - (a.scanCount || 0))
-          .slice(0, 3);
-        contextBlock += `\nCommon sizes: ${topVariants.map((v) => v.variantName).join(", ")}`;
-      }
-    } catch {
-      // Ignore -- context is optional
-    }
-
     const size = sizeLabel(args.size, args.unit);
-    const sizeBlock = size
-      ? `\nThe price must be for exactly this size: ${size}. Also return "defaultSize" and "defaultUnit" for the size you priced.`
-      : "";
-
-    const prompt = `Provide current UK supermarket price, category, and variants for "${args.itemName}".${
-      contextBlock
-        ? `\n${contextBlock}\nUse the community data to anchor your estimate. Stay within the reported range unless you have strong reason to disagree.\n`
-        : ""
-    }${sizeBlock}
-Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "...", "estimatedPrice": 1.15, "hasVariants": true, "variants": [...]}`;
+    // Real prices first; a failed lookup must not stop the estimate
+    const known: Priced = await priceEvidence(ctx, { name: args.itemName, size, storeName: args.storeName }).catch(() => ({ lines: [] }));
+    const { anchor } = known;
+    const prompt = pricePrompt({
+      itemName: args.itemName,
+      size,
+      store: args.storeName ?? known.storeId,
+      region: known.region ?? args.postcodePrefix,
+      evidence: known.lines,
+    });
 
     try {
       const { result: response, metrics: aiMetrics } = await smartGenerateInstrumented(prompt, "estimateItemPrice", { temperature: 0.3, json: true });
@@ -207,20 +167,19 @@ Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "..
 
       const result = JSON.parse(stripCodeBlocks(response));
 
-      // Validate AI-returned price is positive before persisting
-      const aiPrice = typeof result.estimatedPrice === "number" && result.estimatedPrice > 0
-        ? result.estimatedPrice
-        : null;
+      const price = boundedGuess(result.estimatedPrice, anchor) ?? null;
 
-      if (aiPrice !== null) {
+      // Only the AI's own answers are cached as AI estimates; receipt prices already have a home
+      if (price !== null && !isFirm(anchor)) {
         await ctx.runMutation(internal.currentPrices.upsertAIEstimate, {
           normalizedName: normalizedName,
           itemName: toGroceryTitleCase(result.name || args.itemName),
-          unitPrice: aiPrice,
+          unitPrice: price,
           userId: user._id,
           size: result.defaultSize || args.size,
           unit: result.defaultUnit || args.unit,
-          confidence: isAnchored ? 0.3 : undefined,
+          storeId: known.storeId,
+          confidence: anchor ? anchor.confidence : undefined,
         });
       }
 
@@ -233,17 +192,18 @@ Return ONLY valid JSON: {"name": "...", "normalizedName": "...", "category": "..
             unit: variant.unit,
             category: normalizeCategory(result.category),
             source: "ai_seeded",
-            estimatedPrice: variant.estimatedPrice,
+            estimatedPrice: boundedGuess(variant.estimatedPrice),
           })),
         });
       }
 
       return {
-        estimatedPrice: aiPrice ?? result.estimatedPrice,
+        estimatedPrice: price ?? undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
-        defaultSize: result.defaultSize,
-        defaultUnit: result.defaultUnit,
+        // A receipt price is for the size asked about, whatever the AI answered
+        defaultSize: isFirm(anchor) && size ? size : result.defaultSize,
+        defaultUnit: isFirm(anchor) && size ? args.unit : result.defaultUnit,
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);

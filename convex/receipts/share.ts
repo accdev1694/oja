@@ -11,7 +11,8 @@ import { sharedLines } from "./trust";
  */
 export async function shareReceiptPrices(ctx: MutationCtx, receiptId: Id<"receipts">): Promise<number> {
   const receipt = await ctx.db.get(receiptId);
-  if (!receipt || receipt.sharedAt || !receipt.readStoreName) return 0;
+  // An unreadable date is not shared: an old receipt would pass as today's
+  if (!receipt || receipt.sharedAt || !receipt.readStoreName || !receipt.readPurchaseDate) return 0;
   const lines = sharedLines(receipt, receipt.items);
   if (lines.length === 0) return 0;
 
@@ -21,7 +22,7 @@ export async function shareReceiptPrices(ctx: MutationCtx, receiptId: Id<"receip
     userId: receipt.userId,
     storeName: receipt.readStoreName,
     normalizedStoreId: normalizeStoreName(receipt.readStoreName) ?? undefined,
-    purchaseDate: Math.min(receipt.readPurchaseDate ?? receipt.createdAt, now),
+    purchaseDate: Math.min(receipt.readPurchaseDate, now),
     items: lines,
   });
   return lines.length;

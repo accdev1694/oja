@@ -200,8 +200,8 @@ export async function enrichGlobalFromReceipt(
           scanCount: (match.scanCount ?? 0) + 1,
           userCount: (match.userCount ?? 0) + 1,
           lastSeenAt: now,
-          // If we found a real price, update the estimate
-          estimatedPrice: item.unitPrice,
+          // A real price replaces the estimate, unless a newer one already has
+          ...(receipt.purchaseDate >= (match.lastPriceDate ?? 0) && { estimatedPrice: item.unitPrice, lastPriceDate: receipt.purchaseDate }),
           source: "receipt_discovered",
           region,
         });
@@ -216,6 +216,7 @@ export async function enrichGlobalFromReceipt(
           source: "receipt_discovered",
           productName: cleanedItemName,
           estimatedPrice: item.unitPrice,
+          lastPriceDate: receipt.purchaseDate,
           scanCount: 1,
           userCount: 1,
           lastSeenAt: now,
@@ -247,9 +248,8 @@ export async function enrichGlobalFromReceipt(
         maxPrice: Math.max(existingPrice.maxPrice ?? item.unitPrice, item.unitPrice),
         reportCount: newReportCount,
         lastSeenDate: Math.max(receipt.purchaseDate, existingPrice.lastSeenDate),
-        confidence: computeConfidence(newReportCount, daysSince(receipt.purchaseDate, now)),
-        lastReportedBy: receipt.userId,
-        normalizedStoreId: receipt.normalizedStoreId,
+        confidence: computeConfidence(newReportCount, daysSince(Math.max(receipt.purchaseDate, existingPrice.lastSeenDate), now)),
+        ...(newest && { lastReportedBy: receipt.userId, normalizedStoreId: receipt.normalizedStoreId }),
         region,
         updatedAt: now,
         // Update size/unit only when the cleaned pair is valid — avoid

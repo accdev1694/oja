@@ -4,12 +4,15 @@ import { api } from "@/convex/_generated/api";
 
 interface UseItemPriceEstimationOptions {
   itemName: string;
+  /** The shop the list is for, so the estimate is priced there */
+  storeName?: string;
   itemVariants: unknown[] | undefined;
   setNewItemPrice: (price: string) => void;
 }
 
 export function useItemPriceEstimation({
   itemName,
+  storeName,
   itemVariants,
   setNewItemPrice,
 }: UseItemPriceEstimationOptions) {
@@ -49,6 +52,7 @@ export function useItemPriceEstimation({
     setIsEstimatingPrice(true);
     const done = estimateItemPrice({
       itemName: trimmedName,
+      storeName,
     })
       .catch(console.error)
       .finally(() => {

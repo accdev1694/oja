@@ -1,3 +1,4 @@
+import { normalizeStoreName } from "../lib/storeNormalizer";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation } from "../_generated/server";
 import { api } from "../_generated/api";
@@ -258,24 +259,30 @@ export const getForRefine = internalQuery({
     if (!perms.canEdit) return null;
     const list = await ctx.db.get(item.listId);
 
-    const recent = await ctx.db
+    const cached = await ctx.db
       .query("currentPrices")
       .withIndex("by_item_store", (q) =>
         q.eq("normalizedName", item.name.toLowerCase().trim()).eq("storeName", "AI Estimate")
       )
-      .first();
+      .take(50);
     const wanted = sizeLabel(item.size, item.unit);
-    const priced = sizeLabel(recent?.size, recent?.unit);
-    const reusable =
-      recent && Date.now() - recent.updatedAt < REUSE_ESTIMATE_MS &&
-      (!wanted || (priced !== undefined && isSameSize(wanted, priced)));
+    const shop = list?.storeName ? (normalizeStoreName(list.storeName) ?? undefined) : undefined;
+    // A recent estimate is reused only for this size and shop
+    const recent = cached.find((row) => {
+      const priced = sizeLabel(row.size, row.unit);
+      return (
+        Date.now() - row.updatedAt < REUSE_ESTIMATE_MS &&
+        row.normalizedStoreId === shop &&
+        (!wanted || (priced !== undefined && isSameSize(wanted, priced)))
+      );
+    });
 
     return {
       name: item.name,
       storeName: list?.storeName,
       size: item.size,
       unit: item.unit,
-      cachedPrice: reusable ? recent.unitPrice : undefined,
+      cachedPrice: recent?.unitPrice,
     };
   },
 });

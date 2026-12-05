@@ -20,6 +20,8 @@ import { retakeRejection } from "../receipts/retakes";
 import { toReadLines } from "../receipts/readLines";
 import { storedImageBase64 } from "./imageData";
 import { knownPrice } from "../lib/knownPrice";
+import { boundedGuess } from "../lib/priceAnchors";
+import { priceEvidence } from "../priceEvidence";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -318,6 +320,7 @@ Return ONLY valid JSON.`;
       // Matched on the uncut name: a dropped last word can name a different product
       const fullName = typeof parsed.name === "string" ? parsed.name : name;
       const paid = await knownPrice(ctx, { name: fullName, brand, size }).catch(() => undefined);
+      const related = paid === undefined ? (await priceEvidence(ctx, { name: fullName, brand, size }).catch(() => undefined))?.anchor : undefined;
 
       return {
         success: true,
@@ -327,7 +330,7 @@ Return ONLY valid JSON.`;
         size,
         unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
         brand,
-        estimatedPrice: paid ?? guess,
+        estimatedPrice: paid ?? boundedGuess(guess, related),
         priceFromReceipt: paid !== undefined,
         confidence,
         sizeSource: typeof parsed.sizeSource === "string" ? parsed.sizeSource : "unknown",
