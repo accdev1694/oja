@@ -55,8 +55,10 @@ describe("points and the printed number", () => {
   function validate(ocr: typeof scan | Omit<typeof scan, "receiptNumber">) {
     const earlier = { receiptId: "a", storeName: "Lidl", receiptDate: day.getTime(), totalAmount: 3.5, receiptNumber: "055263/01", purchaseTime: "10:07" };
     const query = (table: string) => ({
-      withIndex: () => {
-        const rows = table === "receiptHashes" ? [earlier] : table === "pointsTransactions" ? [{ receiptId: "a", createdAt: 0 }] : [];
+      withIndex: (index: string) => {
+        // The earlier scan is only reachable through its printed number, as after a misread date
+        const found = table === "receiptHashes" && index === "by_user_and_number";
+        const rows = found ? [earlier] : table === "pointsTransactions" ? [{ receiptId: "a", createdAt: 0 }] : [];
         const chain = { order: () => chain, collect: async () => rows, take: async () => rows, first: async () => rows[0] ?? null };
         return chain;
       },

@@ -51,7 +51,7 @@ describe("only server-read receipts earn", () => {
     const { ctx, tables } = fakeDb({ receiptReadings: [reading] });
     await (create as unknown as Handler)._handler(ctx, sent);
     expect(processEarnPoints).toHaveBeenCalledTimes(1);
-    expect(tables.receiptHashes[0]).toMatchObject({ imageHash: "real", storeName: "Lidl", totalAmount: 13.9 });
+    expect(tables.receiptHashes[0]).toMatchObject({ imageHash: "real", storeName: "Lidl", totalAmount: 13.9, numberKey: "05526301" });
     expect(tables.receiptReadings).toEqual([]);
   });
 

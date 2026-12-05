@@ -182,6 +182,7 @@ import type * as pricingConfig from "../pricingConfig.js";
 import type * as receipts from "../receipts.js";
 import type * as receipts_award from "../receipts/award.js";
 import type * as receipts_core from "../receipts/core.js";
+import type * as migrations_backfillReceiptNumberKey from "../migrations/backfillReceiptNumberKey.js";
 import type * as receipts_duplicates from "../receipts/duplicates.js";
 import type * as lib_receiptMatch from "../lib/receiptMatch.js";
 import type * as receipts_retakes from "../receipts/retakes.js";
@@ -418,6 +419,7 @@ declare const fullApi: ApiFromModules<{
   "receipts/award": typeof receipts_award;
   "receipts/core": typeof receipts_core;
   "receipts/duplicates": typeof receipts_duplicates;
+  "migrations/backfillReceiptNumberKey": typeof migrations_backfillReceiptNumberKey;
   "lib/receiptMatch": typeof lib_receiptMatch;
   "receipts/retakes": typeof receipts_retakes;
   "receipts/trust": typeof receipts_trust;

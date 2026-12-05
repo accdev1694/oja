@@ -77,12 +77,13 @@ describe("the confirm screen's duplicate warning", () => {
 
 describe("a misread date", () => {
   it("is caught by looking the printed number up on other dates", async () => {
-    const looked: string[] = [];
+    const looked: [string, unknown][] = [];
     const record = { userId: "me", receiptId: "r1", storeName: "Lidl", totalAmount: 13.9, receiptDate: DATE, receiptNumber: "055263/01", purchaseTime: "10:07" };
     const receipt = { _id: "r1", userId: "me", storeName: "Lidl", total: 13.9, purchaseDate: DATE };
     const query = (table: string) => ({
-      withIndex: (index: string) => {
-        if (table === "receiptHashes") looked.push(index);
+      withIndex: (index: string, build?: (q: unknown) => unknown) => {
+        const q = { eq: (f: string, value: unknown) => { if (table === "receiptHashes") looked.push([f, value]); return q; }, gte: () => q, lt: () => q };
+        build?.(q);
         const rows = index === "by_user_and_number" ? [record] : [];
         return { unique: async () => ({ _id: "me" }), collect: async () => rows, take: async () => rows };
       },
@@ -90,6 +91,7 @@ describe("a misread date", () => {
     const args = { clerkId: "c", imageHash: "new", storeName: "Lidl", total: 13.9, purchaseDate: "2026-12-08", receiptNumber: "055263/01", purchaseTime: "10:07" };
     const found = await (findSaved as unknown as Handler)._handler({ db: { query, get: async () => receipt } }, args);
     expect(found).toMatchObject({ total: 13.9 });
-    expect(looked).toContain("by_user_and_number");
+    expect(looked).toContainEqual(["numberKey", "05526301"]);
+    expect(looked).toContainEqual(["userId", "me"]);
   });
 });
