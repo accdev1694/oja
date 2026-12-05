@@ -46,6 +46,11 @@ export interface Anchor {
 
 const DAY = 86_400_000;
 const MAX_AGE = 365 * DAY;
+/** Older than this, a price is only a fallback */
+const FRESH_AGE = 90 * DAY;
+const STALE_TRUST = 0.7;
+/** The tiers from here on are for another pack size */
+const OTHER_SIZE_TIER = 5;
 /** Beyond this, a price per gram or litre says too little about another pack */
 const SCALE_LIMIT = 2;
 const NEWEST = 5;
@@ -123,21 +128,26 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
     .flatMap((row) => weigh(target, row) ?? []);
   if (usable.length === 0) return undefined;
 
-  const tier = Math.min(...usable.map((row) => row.tier));
-  const closest = usable.filter((row) => row.tier === tier).sort((a, b) => b.date - a.date);
+  // The right pack comes before another, then a recent price before an old one, then closeness
+  const rank = (row: Weighed) => (row.tier >= OTHER_SIZE_TIER ? 2 : 0) + (now - row.date > FRESH_AGE ? 1 : 0);
+  const group = Math.min(...usable.map(rank));
+  const grouped = usable.filter((row) => rank(row) === group);
+  const stale = group % 2 === 1;
+  const tier = Math.min(...grouped.map((row) => row.tier));
+  const closest = grouped.filter((row) => row.tier === tier).sort((a, b) => b.date - a.date);
   // With no size asked for, price one pack size, the one seen most, not a blend
   const size = target.size ? undefined : commonSize(closest);
   const best = closest.filter((row) => target.size || sizeLabel(row.size, row.unit) === size).slice(0, NEWEST);
   const basis = TIERS[tier].basis;
   // One sighting at some other shop could be a typo or the wrong product
-  const firm = basis !== "other_size" && (tier <= 2 || best.length > 1 || (best[0].reports ?? 1) > 1 || best[0].source === "own");
+  const firm = !stale && basis !== "other_size" && (tier <= 2 || best.length > 1 || (best[0].reports ?? 1) > 1 || best[0].source === "own");
   const all = usable.map((row) => row.adjusted);
   return {
     price: pence(median(best.map((row) => row.adjusted))),
     basis,
     firm,
     size,
-    confidence: TIERS[tier].confidence,
+    confidence: TIERS[tier].confidence * (stale ? STALE_TRUST : 1),
     count: best.length,
     low: pence(Math.min(...all)),
     high: pence(Math.max(...all)),

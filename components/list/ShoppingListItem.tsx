@@ -22,6 +22,7 @@ import { formatItemPrice, isEstimatedPrice } from "@/lib/list/priceEstimate";
 import { formatItemLabel } from "@/lib/text/displayFormat";
 import { styles } from "./shopping-list-item/styles";
 import { ItemSwipeActions } from "./shopping-list-item/ItemSwipeActions";
+import { PriceOrigin } from "./shopping-list-item/PriceOrigin";
 
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -281,6 +282,10 @@ export const ShoppingListItem = memo(function ShoppingListItem({
                       </Pressable>
                     )}
                   </View>
+
+                  {!item.isChecked && !item.actualPrice && (
+                    <PriceOrigin itemId={item._id} priceSource={item.priceSource} priceOverride={item.priceOverride} />
+                  )}
 
                   {/* Line 2: Price info + Comment button */}
                   <View style={styles.priceRowWithActions}>
