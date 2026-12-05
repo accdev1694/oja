@@ -42,6 +42,13 @@ describe("getForRefine", () => {
     await expect(run(rough, [{ ...estimate, updatedAt: 0 }])).resolves.toMatchObject({ cachedPrice: undefined });
   });
 
+  it("saves a paid price under its real source, even when the figure is unchanged", async () => {
+    const { ctx, patch } = makeCtx({}, { i1: rough });
+    const apply = applyRefinedPrice as unknown as Handler;
+    await expect(apply(ctx, { itemId: "i1", price: rough.estimatedPrice, size: "2 pints", priceSource: "personal" })).resolves.toBe(true);
+    expect(patch).toHaveBeenCalledWith("i1", expect.objectContaining({ priceSource: "personal", priceConfidence: 0.8 }));
+  });
+
   it("does not apply to a better price or a resized item", async () => {
     const apply = applyRefinedPrice as unknown as Handler;
     const attempt = (item: Row) => apply(makeCtx({}, { i1: item }).ctx, { itemId: "i1", price: 2, size: "2 pints" });

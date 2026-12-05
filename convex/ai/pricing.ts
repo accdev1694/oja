@@ -10,7 +10,7 @@ import {
   GeminiQuotaExhaustedError,
 } from "./shared";
 import { pricePrompt } from "./pricePrompt";
-import { boundedGuess, isFirm } from "../lib/priceAnchors";
+import { Anchor, boundedGuess, isFirm } from "../lib/priceAnchors";
 import { priceEvidence, Priced } from "../priceEvidence";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
@@ -19,6 +19,11 @@ import { chunk, parseJsonArray, runJsonBatches, trackBatchUsage } from "./batche
 import { isSameSize, sizeLabel } from "../lib/sameSize";
 
 const VARIANT_BATCH_SIZE = 10;
+
+type PaidSource = "personal" | "crowdsourced";
+
+/** A price taken straight from evidence is a paid price, not an AI one. */
+const paidSource = (anchor: Anchor): PaidSource => (anchor.source === "own" ? "personal" : "crowdsourced");
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
 
@@ -139,6 +144,7 @@ export const estimateItemPrice = action({
     const fromEvidence = anchor && isFirm(anchor)
       ? {
           estimatedPrice: anchor.price,
+          priceSource: paidSource(anchor),
           category: normalizeCategory("Other"),
           hasVariants: false,
           ...pack(args.itemName, size ?? anchor.size, size ? args.unit : undefined),
@@ -222,6 +228,8 @@ export const estimateItemPrice = action({
 
       return {
         estimatedPrice: price ?? undefined,
+        // Unset means the AI's own figure
+        priceSource: anchor && isFirm(anchor) ? paidSource(anchor) : undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
         ...pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit),
@@ -248,8 +256,9 @@ export const refineListItemPrice = action({
     if (!item) return { updated: false };
 
     let price = item.cachedPrice;
+    let priceSource: PaidSource | undefined;
     if (price === undefined) {
-      const estimate: { estimatedPrice?: number; defaultSize?: string; defaultUnit?: string } | null =
+      const estimate: { estimatedPrice?: number; priceSource?: PaidSource; defaultSize?: string; defaultUnit?: string } | null =
         await ctx.runAction(api.ai.estimateItemPrice, {
           itemName: item.name,
           storeName: item.storeName,
@@ -260,12 +269,14 @@ export const refineListItemPrice = action({
       const priced = sizeLabel(estimate?.defaultSize, estimate?.defaultUnit);
       if (wanted && priced && !isSameSize(wanted, priced)) return { updated: false };
       price = estimate?.estimatedPrice;
+      priceSource = estimate?.priceSource;
     }
     if (typeof price !== "number" || !(price > 0)) return { updated: false };
 
     const updated: boolean = await ctx.runMutation(internal.listItems.applyRefinedPrice, {
       itemId: args.itemId,
       price,
+      priceSource,
       size: item.size,
     });
     return updated ? { updated, price } : { updated };

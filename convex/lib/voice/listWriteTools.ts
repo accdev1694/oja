@@ -148,7 +148,7 @@ export async function executeListWriteTool(
               });
               if (priceResult) {
                 estimatedPrice = priceResult.estimatedPrice;
-                priceSource = "ai";
+                priceSource = priceResult.priceSource ?? "ai";
               }
             }
           } catch (e) { console.warn("[voice:add_items] Size/price lookup failed:", e); }

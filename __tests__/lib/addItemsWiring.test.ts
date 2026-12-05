@@ -85,7 +85,7 @@ describe("estimateItemPrice", () => {
   ])("returns a receipt price's %s pack ready to save", async (size, defaultSize, defaultUnit) => {
     const handler = estimateItemPrice as unknown as (c: unknown, a: unknown) => Promise<Record<string, unknown>>;
     const answer = await handler(throttled(size), { itemName: "milk" });
-    expect(answer).toMatchObject({ estimatedPrice: 1.15 });
+    expect(answer).toMatchObject({ estimatedPrice: 1.15, priceSource: "crowdsourced" });
     expect([answer.defaultSize, answer.defaultUnit]).toEqual([defaultSize, defaultUnit]);
   });
 });

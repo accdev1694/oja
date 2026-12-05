@@ -41,6 +41,7 @@ export async function executePantryStoreWriteTool(
       let lastPrice: number | undefined;
       let size: string | undefined;
       let unit: string | undefined;
+      let paidFrom: string | undefined;
       if (pantryUser) {
         try {
           const priceResult = await ctx.runAction(api.ai.estimateItemPrice, {
@@ -51,6 +52,7 @@ export async function executePantryStoreWriteTool(
             lastPrice = priceResult.estimatedPrice;
             size = priceResult.defaultSize;
             unit = priceResult.defaultUnit;
+            paidFrom = priceResult.priceSource;
           }
         } catch (e) { console.warn("[voice:add_pantry_item] Price estimation failed:", e); }
       }
@@ -62,7 +64,7 @@ export async function executePantryStoreWriteTool(
         lastPrice,
         size,
         unit,
-        priceSource: lastPrice ? "ai_estimate" : undefined,
+        priceSource: lastPrice ? (paidFrom ?? "ai_estimate") : undefined,
       });
 
       return {
