@@ -7,6 +7,7 @@ import type { ItemSuggestion } from "../../hooks/useItemSuggestions";
 
 jest.mock("../../convex/_generated/server", () => ({
   action: (a: { handler: unknown }) => a.handler,
+  internalQuery: (a: { handler: unknown }) => a.handler,
 }));
 jest.mock("../../convex/_generated/api", () => ({
   api: { users: {}, aiUsage: {}, ai: {} },

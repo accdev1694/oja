@@ -26,7 +26,7 @@ describe("a price anchored on real evidence", () => {
     const other = row({ price: 3, storeId: "waitrose" });
     expect(price([other, far, near])?.price).toBe(1.1);
     expect(price([other, far])?.price).toBe(1.2);
-    expect(price([other])).toMatchObject({ price: 3, basis: "same_size" });
+    expect(price([other])).toMatchObject({ price: 3, basis: "same_size", firm: false });
   });
 
   it("takes the middle of the newest sightings, not an outlier", () => {
@@ -41,6 +41,23 @@ describe("a price anchored on real evidence", () => {
 
   it("ignores prices over a year old", () => {
     expect(price([row({ date: NOW - 400 * DAY })])).toBeUndefined();
+  });
+
+  it("prices one pack size when none is asked for", () => {
+    const pint = row({ price: 0.65, size: "1pt" });
+    const four = row({ price: 1.55, size: "4pt" });
+    expect(price([pint, four, four], { size: undefined })).toMatchObject({ price: 1.55, size: "4pt" });
+  });
+
+  it("does not trust a lone sighting at another shop", () => {
+    const typo = row({ price: 150, storeId: "waitrose", region: "M1" });
+    const lone = price([typo])!;
+    expect(lone.firm).toBe(false);
+    expect(price([typo, typo])?.firm).toBe(true);
+  });
+
+  it("does not read a country as a postcode area", () => {
+    expect([area("UK"), area("United Kingdom"), area("GB")]).toEqual([undefined, undefined, undefined]);
   });
 
   it("reads a postcode area from either form", () => {
@@ -96,6 +113,7 @@ describe("an Open Prices record", () => {
     ["a loose category price", { type: "CATEGORY" }],
     ["a nameless product", { product: {} }],
     ["an old price", { date: "2024-01-01" }],
+    ["an absurd price", { price: 5000 }],
     ["a duplicate", { duplicate_of: 3 }],
   ])("is skipped for %s", (_case, change) => {
     expect(toOpenRow({ ...record, ...change }, NOW)).toBeUndefined();

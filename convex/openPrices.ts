@@ -14,6 +14,8 @@ const SOURCE = "https://prices.openfoodfacts.org/api/v1/prices";
 const PAGE = 100;
 const MAX_PAGES = 100;
 const MAX_AGE = 365 * 86_400_000;
+const MAX_PRICE = 200;
+const PRUNE_BATCH = 500;
 
 const openRow = {
   sourceId: v.number(),
@@ -42,7 +44,7 @@ export function toOpenRow(raw: unknown, now = Date.now()) {
   const date = Date.parse(String(item.date));
   if (item.type !== "PRODUCT" || item.currency !== "GBP" || item.price_is_discounted === true || item.duplicate_of) return undefined;
   if (location.osm_address_country_code !== "GB" || typeof item.id !== "number") return undefined;
-  if (!itemName || !(price > 0) || !(date <= now && now - date <= MAX_AGE)) return undefined;
+  if (!itemName || !(price > 0 && price <= MAX_PRICE) || !(date <= now && now - date <= MAX_AGE)) return undefined;
 
   const brand = text(String(product.brands ?? "").split(",")[0], 60);
   const quantity = Number(product.product_quantity);
@@ -82,13 +84,15 @@ export const saveBatch = internalMutation({
 export const prune = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const old = await ctx.db.query("openPrices").withIndex("by_date", (q) => q.lt("date", Date.now() - MAX_AGE)).take(500);
+    const old = await ctx.db.query("openPrices").withIndex("by_date", (q) => q.lt("date", Date.now() - MAX_AGE)).take(PRUNE_BATCH);
     for (const row of old) await ctx.db.delete(row._id);
+    // More waiting: carry on in a fresh transaction
+    if (old.length === PRUNE_BATCH) await ctx.scheduler.runAfter(0, internal.openPrices.prune, {});
     return old.length;
   },
 });
 
-/** Reads the newest UK prices. Safe to run again: records are matched by their id. */
+/** Reads the most recently uploaded UK prices. Safe to run again: records are matched by their id. */
 export const importUk = internalAction({
   args: { maxPages: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ read: number; usable: number; added: number }> => {
@@ -96,8 +100,10 @@ export const importUk = internalAction({
     let read = 0;
     let usable = 0;
     let added = 0;
+    // First, so a failing import cannot leave the table growing
+    await ctx.runMutation(internal.openPrices.prune, {});
     for (let page = 1; page <= pages; page++) {
-      const response = await fetch(`${SOURCE}?currency=GBP&order_by=-date&size=${PAGE}&page=${page}`, { headers: { "User-Agent": "grocery-price-import" } });
+      const response = await fetch(`${SOURCE}?currency=GBP&order_by=-created&size=${PAGE}&page=${page}`, { headers: { "User-Agent": "grocery-price-import" } });
       if (!response.ok) throw new Error(`Open Prices answered ${response.status} on page ${page}`);
       const body = record(await response.json());
       const items = Array.isArray(body.items) ? body.items : [];
@@ -105,9 +111,8 @@ export const importUk = internalAction({
       const rows = items.flatMap((item) => toOpenRow(item) ?? []);
       usable += rows.length;
       if (rows.length > 0) added += await ctx.runMutation(internal.openPrices.saveBatch, { rows });
-      if (page >= Number(body.pages ?? 0)) break;
+      if (items.length === 0 || page >= Number(body.pages ?? 0)) break;
     }
-    await ctx.runMutation(internal.openPrices.prune, {});
     return { read, usable, added };
   },
 });

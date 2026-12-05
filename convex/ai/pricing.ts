@@ -122,27 +122,38 @@ export const estimateItemPrice = action({
     const user: { _id: Id<"users"> } | null = await ctx.runQuery(api.users.getCurrent, {});
     if (!user) return null;
 
+    const size = sizeLabel(args.size, args.unit);
+    // Real prices first; a failed lookup must not stop the estimate
+    const known: Priced = await priceEvidence(ctx, { name: args.itemName, size, storeName: args.storeName }).catch(() => ({ lines: [] }));
+    const { anchor } = known;
+    // What is still answered when the AI cannot be asked
+    const fromEvidence = anchor && isFirm(anchor)
+      ? {
+          estimatedPrice: anchor.price,
+          category: normalizeCategory("Other"),
+          hasVariants: false,
+          defaultSize: size ?? anchor.size,
+          defaultUnit: size ? args.unit : undefined,
+        }
+      : null;
+
     const rateLimit = await ctx.runMutation(api.aiUsage.checkRateLimit, { feature: "ai_estimation" });
-    if (!rateLimit.allowed) return null;
+    if (!rateLimit.allowed) return fromEvidence;
 
     // Check per-user monthly cap
     const usageCheck = await ctx.runQuery(api.aiUsage.canUseFeature, { feature: "price_estimate" });
-    if (!usageCheck.allowed) return null;
+    if (!usageCheck.allowed) return fromEvidence;
 
     // Enforce Gemini free tier RPD quota
     try {
       await enforceGeminiQuota(ctx);
     } catch (e) {
-      if (e instanceof GeminiQuotaExhaustedError) return null;
+      if (e instanceof GeminiQuotaExhaustedError) return fromEvidence;
       throw e;
     }
 
     const normalizedName = args.itemName.toLowerCase().trim();
 
-    const size = sizeLabel(args.size, args.unit);
-    // Real prices first; a failed lookup must not stop the estimate
-    const known: Priced = await priceEvidence(ctx, { name: args.itemName, size, storeName: args.storeName }).catch(() => ({ lines: [] }));
-    const { anchor } = known;
     const prompt = pricePrompt({
       itemName: args.itemName,
       size,
@@ -197,18 +208,20 @@ export const estimateItemPrice = action({
         });
       }
 
+      // A receipt price is for its own pack, whatever size the AI answered
+      const priced = isFirm(anchor) ? (size ?? anchor?.size) : undefined;
+
       return {
         estimatedPrice: price ?? undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
-        // A receipt price is for the size asked about, whatever the AI answered
-        defaultSize: isFirm(anchor) && size ? size : result.defaultSize,
-        defaultUnit: isFirm(anchor) && size ? args.unit : result.defaultUnit,
+        defaultSize: priced ?? result.defaultSize,
+        defaultUnit: priced ? (size ? args.unit : undefined) : result.defaultUnit,
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);
       try { await ctx.runMutation(api.aiUsage.trackAICallError, { feature: "price_estimate" }); } catch {}
-      return null;
+      return fromEvidence;
     }
   },
 });

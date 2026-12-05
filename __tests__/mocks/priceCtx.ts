@@ -20,6 +20,7 @@ export function makeCtx(tables: Record<string, Row[]>, docs: Record<string, Row>
         collect: async () => rows,
         unique: async () => rows[0] ?? null,
         first: async () => rows[0] ?? null,
+        take: async (n: number) => rows.slice(0, n),
       };
       return builder;
     },

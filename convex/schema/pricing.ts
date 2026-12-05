@@ -12,6 +12,8 @@ export const pricingTables = {
     storeName: v.string(),
     normalizedStoreId: v.optional(v.string()),  // Normalized store ID (e.g., "tesco", "sainsburys")
     region: v.optional(v.string()), // Postcode area (Phase 2)
+    // The shop an AI estimate was asked for. Never normalizedStoreId: that marks a price paid there
+    estimateStoreId: v.optional(v.string()),
 
     // Price data
     unitPrice: v.number(),         // Most recent single report (existing field)

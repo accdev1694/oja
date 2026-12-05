@@ -34,6 +34,10 @@ export interface Anchor {
   /** 0-1: how closely the evidence matches what is being priced */
   confidence: number;
   count: number;
+  /** Trusted ahead of any AI answer */
+  firm: boolean;
+  /** The pack priced, when none was asked for */
+  size?: string;
   low: number;
   high: number;
 }
@@ -45,7 +49,10 @@ const SCALE_LIMIT = 2;
 const NEWEST = 5;
 
 /** The letters that start a postcode: "SW1A 1AA" and "SW9" are both "SW". */
-export const area = (region?: string) => region?.trim().toUpperCase().match(/^[A-Z]+/)?.[0];
+export const area = (region?: string) => {
+  const letters = region?.trim().toUpperCase().match(/^([A-Z]{1,2})(?=\d|$)/)?.[1];
+  return letters === "UK" || letters === "GB" ? undefined : letters;
+};
 
 interface Weighed extends Evidence {
   adjusted: number;
@@ -90,6 +97,16 @@ function median(values: number[]) {
 
 const pence = (value: number) => Math.round(value * 100) / 100;
 
+/** The size most rows share, the newest winning a tie. Rows arrive newest first. */
+function commonSize(rows: Evidence[]) {
+  const counts = new Map<string | undefined, number>();
+  for (const row of rows) {
+    const size = sizeLabel(row.size, row.unit);
+    counts.set(size, (counts.get(size) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
 /** Same words in any order, with or without the brand, and nothing more or less. */
 export function isEvidenceFor(name: string, row: { itemName: string; brand?: string }) {
   const wanted = productWords(name);
@@ -105,11 +122,19 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
   if (usable.length === 0) return undefined;
 
   const tier = Math.min(...usable.map((row) => row.tier));
-  const best = usable.filter((row) => row.tier === tier).sort((a, b) => b.date - a.date).slice(0, NEWEST);
+  const closest = usable.filter((row) => row.tier === tier).sort((a, b) => b.date - a.date);
+  // With no size asked for, price one pack size, the one seen most, not a blend
+  const size = target.size ? undefined : commonSize(closest);
+  const best = closest.filter((row) => target.size || sizeLabel(row.size, row.unit) === size).slice(0, NEWEST);
+  const basis = TIERS[tier].basis;
+  // One sighting at some other shop could be a typo or the wrong product
+  const firm = basis !== "other_size" && (tier <= 2 || best.length > 1 || best[0].source === "own");
   const all = usable.map((row) => row.adjusted);
   return {
     price: pence(median(best.map((row) => row.adjusted))),
-    basis: TIERS[tier].basis,
+    basis,
+    firm,
+    size,
     confidence: TIERS[tier].confidence,
     count: best.length,
     low: pence(Math.min(...all)),
@@ -118,7 +143,7 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
 }
 
 /** A price for this exact product and size, trusted ahead of any AI answer. */
-export const isFirm = (anchor?: Anchor) => !!anchor && anchor.basis !== "other_size";
+export const isFirm = (anchor?: Anchor) => !!anchor?.firm;
 
 const FLOOR = 0.05;
 const CEILING = 200;

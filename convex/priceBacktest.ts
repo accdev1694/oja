@@ -37,8 +37,8 @@ export const cases = internalQuery({
       const size = sizeLabel(row.size, row.unit);
       const evidence = await gatherEvidence(ctx, null, { name: row.itemName, size });
       // The row being tested is hidden: same shop, area and day means the same sighting
-      const others = evidence.filter((e) => !(e.price === row.unitPrice && e.date === row.lastSeenDate && e.storeId === row.normalizedStoreId));
-      const anchor = anchorPrice({ name: row.itemName, size, storeId: row.normalizedStoreId, region: row.region }, others);
+      const others = evidence.filter((e) => e.date <= row.lastSeenDate && !(e.price === row.unitPrice && e.date === row.lastSeenDate && e.storeId === row.normalizedStoreId));
+      const anchor = anchorPrice({ name: row.itemName, size, storeId: row.normalizedStoreId, region: row.region }, others, row.lastSeenDate);
       found.push({ name: row.itemName, size, store: row.storeName, region: row.region, actual: row.unitPrice, anchored: anchor?.price, basis: anchor?.basis });
     }
     return found;

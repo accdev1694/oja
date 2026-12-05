@@ -137,8 +137,8 @@ export const getWithPrices = query({
       if (bestPrice === null) {
         const variantPrices = allCurrentPrices.filter(
           (p) =>
-            p.variantName === variant.variantName ||
-            p.size === variant.size
+            p.reportCount > 0 &&
+            (p.variantName === variant.variantName || p.size === variant.size)
         );
 
         if (variantPrices.length > 0) {

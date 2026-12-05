@@ -41,7 +41,8 @@ export async function gatherEvidence(ctx: QueryCtx, user: Doc<"users"> | null, p
   for (const key of nameKeys(product.name, product.brand, product.size)) {
     const shared = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", key)).take(RECENT);
     // Rows with no reports are earlier AI guesses: never evidence
-    for (const row of shared.filter((r) => r.reportCount > 0 && matches(r))) {
+    const mine = (r: Doc<"currentPrices">) => rows.some((o) => o.source === "own" && o.price === r.unitPrice && o.date === r.lastSeenDate && o.storeId === r.normalizedStoreId);
+    for (const row of shared.filter((r) => r.reportCount > 0 && matches(r) && !mine(r))) {
       rows.push({ price: row.unitPrice, itemName: row.itemName, size: row.size, unit: row.unit, storeId: row.normalizedStoreId, region: row.region, date: row.lastSeenDate, source: "shared" });
     }
   }

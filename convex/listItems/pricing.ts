@@ -264,15 +264,17 @@ export const getForRefine = internalQuery({
       .withIndex("by_item_store", (q) =>
         q.eq("normalizedName", item.name.toLowerCase().trim()).eq("storeName", "AI Estimate")
       )
-      .take(50);
+      .order("desc")
+      .take(300);
     const wanted = sizeLabel(item.size, item.unit);
-    const shop = list?.storeName ? (normalizeStoreName(list.storeName) ?? undefined) : undefined;
+    const named = list?.storeName || user.storePreferences?.defaultStore;
+    const shop = named ? (normalizeStoreName(named) ?? undefined) : undefined;
     // A recent estimate is reused only for this size and shop
     const recent = cached.find((row) => {
       const priced = sizeLabel(row.size, row.unit);
       return (
         Date.now() - row.updatedAt < REUSE_ESTIMATE_MS &&
-        row.normalizedStoreId === shop &&
+        row.estimateStoreId === shop &&
         (!wanted || (priced !== undefined && isSameSize(wanted, priced)))
       );
     });

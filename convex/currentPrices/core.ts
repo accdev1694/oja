@@ -74,8 +74,8 @@ export const upsertAIEstimate = internalMutation({
         ? { size: cleaned.size, unit: cleaned.unit }
         : {};
 
-    const cached = await ctx.db.query("currentPrices").withIndex("by_item_store", (q) => q.eq("normalizedName", args.normalizedName).eq("storeName", storeName)).take(50);
-    const existing = cached.find((row) => row.size === canonicalSizeUnit.size && row.normalizedStoreId === args.storeId);
+    const cached = await ctx.db.query("currentPrices").withIndex("by_item_store", (q) => q.eq("normalizedName", args.normalizedName).eq("storeName", storeName)).order("desc").take(300);
+    const existing = cached.find((row) => row.size === canonicalSizeUnit.size && row.estimateStoreId === args.storeId);
 
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -101,7 +101,7 @@ export const upsertAIEstimate = internalMutation({
       unitPrice: args.unitPrice,
       averagePrice: args.unitPrice,
       reportCount: 0,
-      ...(args.storeId && { normalizedStoreId: args.storeId }),
+      ...(args.storeId && { estimateStoreId: args.storeId }),
       confidence: args.confidence ?? 0.05,
       lastSeenDate: now,
       lastReportedBy: args.userId,
