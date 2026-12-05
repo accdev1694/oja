@@ -43,7 +43,7 @@ export async function gatherEvidence(ctx: QueryCtx, user: Doc<"users"> | null, p
     // Rows with no reports are earlier AI guesses: never evidence
     const mine = (r: Doc<"currentPrices">) => rows.some((o) => o.source === "own" && o.price === r.unitPrice && o.date === r.lastSeenDate && o.storeId === r.normalizedStoreId);
     for (const row of shared.filter((r) => r.reportCount > 0 && matches(r) && !mine(r))) {
-      rows.push({ price: row.unitPrice, itemName: row.itemName, size: row.size, unit: row.unit, storeId: row.normalizedStoreId, region: row.region, date: row.lastSeenDate, source: "shared" });
+      rows.push({ price: row.unitPrice, itemName: row.itemName, size: row.size, unit: row.unit, storeId: row.normalizedStoreId, region: row.region, date: row.lastSeenDate, source: "shared", reports: row.reportCount });
     }
   }
 

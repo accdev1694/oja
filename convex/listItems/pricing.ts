@@ -15,24 +15,6 @@ import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { isSameSize, sizeLabel } from "../lib/sameSize";
 import { Id } from "../_generated/dataModel";
 
-/**
- * Helper to get price estimate from currentPrices table
- */
-export async function getPriceFromCurrentPrices(
-  ctx: QueryCtx | MutationCtx,
-  itemName: string
-): Promise<number | undefined> {
-  const normalizedName = itemName.toLowerCase().trim();
-  const prices = await ctx.db
-    .query("currentPrices")
-    .withIndex("by_item", q => q.eq("normalizedName", normalizedName))
-    .collect();
-
-  if (prices.length === 0) return undefined;
-  const sorted = [...prices].sort((a, b) => a.unitPrice - b.unitPrice);
-  return sorted[0].unitPrice;
-}
-
 export const refreshListPrices = mutation({
   args: { listId: v.id("shoppingLists") },
   handler: async (ctx, args) => {

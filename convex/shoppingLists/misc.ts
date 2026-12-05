@@ -68,7 +68,8 @@ export const compareListAcrossStores = query({
         .query("currentPrices")
         .withIndex("by_item", (q) => q.eq("normalizedName", normalizedName))
         .collect();
-      pricesByItem.set(normalizedName, prices);
+      // An AI guess is never a shop's price
+      pricesByItem.set(normalizedName, prices.filter((p) => p.storeName !== "AI Estimate"));
     }
 
     const alternatives = storesToCompare.map((storeId) => {

@@ -180,6 +180,10 @@ export const estimateItemPrice = action({
 
       const price = boundedGuess(result.estimatedPrice, anchor) ?? null;
 
+      // A price taken from the evidence is for that pack, whatever size the AI answered
+      const priced = isFirm(anchor) || price === anchor?.price ? (size ?? anchor?.size) : undefined;
+      const pricedUnit = priced ? (size ? args.unit : undefined) : undefined;
+
       // Only the AI's own answers are cached as AI estimates; receipt prices already have a home
       if (price !== null && !isFirm(anchor)) {
         await ctx.runMutation(internal.currentPrices.upsertAIEstimate, {
@@ -187,8 +191,8 @@ export const estimateItemPrice = action({
           itemName: toGroceryTitleCase(result.name || args.itemName),
           unitPrice: price,
           userId: user._id,
-          size: result.defaultSize || args.size,
-          unit: result.defaultUnit || args.unit,
+          size: priced ?? (result.defaultSize || args.size),
+          unit: priced ? pricedUnit : result.defaultUnit || args.unit,
           storeId: known.storeId,
           confidence: anchor ? anchor.confidence : undefined,
         });
@@ -208,15 +212,12 @@ export const estimateItemPrice = action({
         });
       }
 
-      // A receipt price is for its own pack, whatever size the AI answered
-      const priced = isFirm(anchor) ? (size ?? anchor?.size) : undefined;
-
       return {
         estimatedPrice: price ?? undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
         defaultSize: priced ?? result.defaultSize,
-        defaultUnit: priced ? (size ? args.unit : undefined) : result.defaultUnit,
+        defaultUnit: priced ? pricedUnit : result.defaultUnit,
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);

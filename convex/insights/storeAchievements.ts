@@ -111,7 +111,7 @@ export const checkDealAchievements = mutation({
       const mostRecent = sortedPurchases[0];
 
       // H6 fix: Use pre-fetched prices from map
-      const currentPrices = priceMap.get(normalizedName) || [];
+      const currentPrices = (priceMap.get(normalizedName) || []).filter((cp) => cp.storeName !== "AI Estimate");
 
       if (currentPrices.length === 0) {
         continue;

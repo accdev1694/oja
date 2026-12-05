@@ -73,9 +73,13 @@ export function useAddItemSuggestions({
 
     try {
       let price: number | undefined;
+      let size: string | undefined;
+      let unit: string | undefined;
       try {
         const estimate = await estimateItemPrice({ itemName: suggestionName });
         price = estimate?.estimatedPrice;
+        size = estimate?.defaultSize;
+        unit = estimate?.defaultUnit;
       } catch {
         // Price estimation failed -- add without price rather than blocking
       }
@@ -85,6 +89,8 @@ export function useAddItemSuggestions({
         name: suggestionName,
         quantity: 1,
         estimatedPrice: price,
+        size,
+        unit,
         force: true,
       });
       // Already AI-priced above; only refine when that failed

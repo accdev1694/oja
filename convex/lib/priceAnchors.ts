@@ -17,6 +17,8 @@ export interface Evidence {
   region?: string;
   date: number;
   source: "own" | "shared" | "open";
+  /** Receipts behind the price, where one row stands for several */
+  reports?: number;
 }
 
 export interface Target {
@@ -128,7 +130,7 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
   const best = closest.filter((row) => target.size || sizeLabel(row.size, row.unit) === size).slice(0, NEWEST);
   const basis = TIERS[tier].basis;
   // One sighting at some other shop could be a typo or the wrong product
-  const firm = basis !== "other_size" && (tier <= 2 || best.length > 1 || best[0].source === "own");
+  const firm = basis !== "other_size" && (tier <= 2 || best.length > 1 || (best[0].reports ?? 1) > 1 || best[0].source === "own");
   const all = usable.map((row) => row.adjusted);
   return {
     price: pence(median(best.map((row) => row.adjusted))),

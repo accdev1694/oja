@@ -54,6 +54,7 @@ describe("a price anchored on real evidence", () => {
     const lone = price([typo])!;
     expect(lone.firm).toBe(false);
     expect(price([typo, typo])?.firm).toBe(true);
+    expect(price([{ ...typo, reports: 3 }])?.firm).toBe(true);
   });
 
   it("does not read a country as a postcode area", () => {

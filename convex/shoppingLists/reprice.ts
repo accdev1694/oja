@@ -65,7 +65,8 @@ export async function repriceListForStore(
       .query("currentPrices")
       .withIndex("by_item", (q) => q.eq("normalizedName", normalizedName))
       .collect();
-    priceCache.set(normalizedName, prices);
+    // An AI guess is never a shop's price
+    priceCache.set(normalizedName, prices.filter((p) => p.storeName !== "AI Estimate"));
   }
 
   let updated = 0;
