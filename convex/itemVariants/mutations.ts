@@ -92,7 +92,7 @@ export const enrichFromScan = mutation({
     brand: v.optional(v.string()),
     productName: v.optional(v.string()),
     displayLabel: v.optional(v.string()),
-    estimatedPrice: v.optional(v.number()),
+    estimatedPrice: v.optional(v.number()), // Sent by the app, never stored: not from a receipt
     confidence: v.optional(v.number()),
     imageStorageId: v.optional(v.id("_storage")),
   },
@@ -181,9 +181,6 @@ export const enrichFromScan = mutation({
       if (args.brand) updates.brand = args.brand;
       if (args.productName) updates.productName = args.productName;
       if (args.displayLabel) updates.displayLabel = args.displayLabel;
-      if (args.estimatedPrice != null) {
-        updates.estimatedPrice = args.estimatedPrice;
-      }
       if (match.source === "ai_seeded") updates.source = "scan_enriched";
 
       // Community enrichment: update shared fields when gating passes
@@ -217,7 +214,6 @@ export const enrichFromScan = mutation({
       brand: args.brand,
       productName: args.productName,
       displayLabel: args.displayLabel,
-      estimatedPrice: args.estimatedPrice,
       scanCount: 1,
       // Community fields on new variants (if gating passes)
       ...(communityEnrich

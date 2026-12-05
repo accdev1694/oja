@@ -2,8 +2,8 @@
  * Global product DB enrichment from scanned products.
  *
  * When users scan products (via the product scanner), the data should also
- * enrich the shared `itemVariants` and `currentPrices` tables so that all
- * users benefit from improved product catalog and pricing.
+ * enrich the shared `itemVariants` catalog. Prices are never taken from a
+ * product scan: they are guesses or hand-typed. Shared prices come from receipts.
  *
  * Called from both listItems.addBatchFromScan and pantryItems.addBatchFromScan.
  */
@@ -16,7 +16,7 @@ import { cleanItemForStorage } from "./itemNameParser";
 
 /**
  * Enrich global product DB from a scanned product.
- * Writes to `itemVariants` (product catalog) and optionally `currentPrices` (AI estimate).
+ * Writes to `itemVariants` (product catalog) only.
  */
 export async function enrichGlobalFromProductScan(
   ctx: MutationCtx,
@@ -92,7 +92,6 @@ export async function enrichGlobalFromProductScan(
       scanCount: (match.scanCount ?? 0) + 1,
     };
     if (item.brand) updates.brand = item.brand;
-    if (item.estimatedPrice != null) updates.estimatedPrice = item.estimatedPrice;
     if (match.source === "ai_seeded") updates.source = "scan_enriched";
 
     // Community enrichment: update shared fields when gating passes
@@ -121,7 +120,6 @@ export async function enrichGlobalFromProductScan(
       source: "scan_enriched",
       brand: item.brand,
       productName: cleanedItemName,
-      estimatedPrice: item.estimatedPrice,
       scanCount: 1,
       // Community fields on new variants (if gating passes)
       ...(communityEnrich
@@ -134,47 +132,6 @@ export async function enrichGlobalFromProductScan(
           }
         : {}),
     });
-  }
-
-  // Also write AI-estimated price to currentPrices if we have one
-  if (item.estimatedPrice != null && nameValid) {
-    const storeName = "AI Estimate";
-    const existingPrice = await ctx.db
-      .query("currentPrices")
-      .withIndex("by_item_store", (q) =>
-        q.eq("normalizedName", normalizedBase).eq("storeName", storeName),
-      )
-      .first();
-
-    const now = Date.now();
-    if (existingPrice) {
-      // Only update if no receipt-verified price exists (reportCount === 0 means AI-only)
-      if (existingPrice.reportCount === 0) {
-        await ctx.db.patch(existingPrice._id, {
-          unitPrice: item.estimatedPrice,
-          averagePrice: item.estimatedPrice,
-          confidence: 0.05,
-          updatedAt: now,
-          size: cleanedSize,
-          unit: cleanedUnit,
-        });
-      }
-    } else {
-      await ctx.db.insert("currentPrices", {
-        normalizedName: normalizedBase,
-        itemName: cleanedItemName,
-        storeName,
-        unitPrice: item.estimatedPrice,
-        averagePrice: item.estimatedPrice,
-        reportCount: 0,
-        confidence: 0.05,
-        lastSeenDate: now,
-        lastReportedBy: userId,
-        updatedAt: now,
-        size: cleanedSize,
-        unit: cleanedUnit,
-      });
-    }
   }
 }
 

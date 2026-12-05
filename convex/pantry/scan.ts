@@ -80,7 +80,10 @@ export const addBatchFromScan = mutation({
         const wasArchived = existingItem.status === "archived";
         await ctx.db.patch(existingItem._id, {
           stockLevel: "stocked",
-          ...(item.estimatedPrice != null ? { lastPrice: item.estimatedPrice, priceSource: "receipt" } : {}),
+          // A scan price is a guess or typed in, so it never replaces one from a receipt
+          ...(item.estimatedPrice != null && existingItem.priceSource !== "receipt"
+            ? { lastPrice: item.estimatedPrice, priceSource: "ai_estimate" }
+            : {}),
           ...(cleaned.size ? { defaultSize: cleaned.size, defaultUnit: cleaned.unit } : {}),
           ...(item.quantity ? { quantity: (existingItem.quantity ?? 0) + item.quantity } : {}),
           purchaseCount: (existingItem.purchaseCount ?? 0) + 1,
