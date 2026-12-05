@@ -33,7 +33,7 @@ export type Basis = "same_shop" | "same_size" | "other_size";
 export interface Anchor {
   price: number;
   basis: Basis;
-  /** Whose prices it came from; "own" when any of them is yours */
+  /** Whose prices it came from; "own" only when all of them are yours */
   source: Evidence["source"];
   /** 0-1: how closely the evidence matches what is being priced */
   confidence: number;
@@ -151,7 +151,7 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
   return {
     price: pence(median(best.map((row) => row.adjusted))),
     basis,
-    source: best.some((row) => row.source === "own") ? "own" : best[0].source,
+    source: best.every((row) => row.source === "own") ? "own" : (best.find((row) => row.source !== "own")?.source ?? "own"),
     firm,
     size,
     confidence: TIERS[tier].confidence * (stale ? STALE_TRUST : 1),

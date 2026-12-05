@@ -80,12 +80,13 @@ describe("estimateItemPrice", () => {
   });
 
   it.each([
-    ["500g", "500g", "g"],
-    ["per item", undefined, undefined],
-  ])("returns a receipt price's %s pack ready to save", async (size, defaultSize, defaultUnit) => {
+    ["500g", "500g", "g", "crowdsourced"],
+    ["per item", undefined, undefined, undefined],
+  ])("returns a receipt price's %s pack ready to save", async (size, defaultSize, defaultUnit, source) => {
     const handler = estimateItemPrice as unknown as (c: unknown, a: unknown) => Promise<Record<string, unknown>>;
     const answer = await handler(throttled(size), { itemName: "milk" });
-    expect(answer).toMatchObject({ estimatedPrice: 1.15, priceSource: "crowdsourced" });
+    expect(answer).toMatchObject({ estimatedPrice: 1.15 });
+    expect(answer.priceSource).toBe(source);
     expect([answer.defaultSize, answer.defaultUnit]).toEqual([defaultSize, defaultUnit]);
   });
 });

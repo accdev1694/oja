@@ -149,6 +149,11 @@ export async function executeListWriteTool(
               if (priceResult) {
                 estimatedPrice = priceResult.estimatedPrice;
                 priceSource = priceResult.priceSource ?? "ai";
+                // A paid price belongs to the pack it was paid for, not one filled in later
+                if (priceResult.priceSource && !size) {
+                  size = priceResult.defaultSize;
+                  unit = priceResult.defaultUnit;
+                }
               }
             }
           } catch (e) { console.warn("[voice:add_items] Size/price lookup failed:", e); }

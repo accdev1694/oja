@@ -22,8 +22,9 @@ const VARIANT_BATCH_SIZE = 10;
 
 type PaidSource = "personal" | "crowdsourced";
 
-/** A price taken straight from evidence is a paid price, not an AI one. */
-const paidSource = (anchor: Anchor): PaidSource => (anchor.source === "own" ? "personal" : "crowdsourced");
+/** A price taken straight from evidence is a paid one, but only on the pack it was paid for. */
+const paidSource = (anchor: Anchor, size?: string): PaidSource | undefined =>
+  size ? (anchor.source === "own" ? "personal" : "crowdsourced") : undefined;
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
 
@@ -141,13 +142,14 @@ export const estimateItemPrice = action({
     const known: Priced = await priceEvidence(ctx, { name: args.itemName, size, storeName: args.storeName }).catch(() => ({ lines: [] }));
     const { anchor } = known;
     // What is still answered when the AI cannot be asked
+    const ownPack = pack(args.itemName, size ?? anchor?.size, size ? args.unit : undefined);
     const fromEvidence = anchor && isFirm(anchor)
       ? {
           estimatedPrice: anchor.price,
-          priceSource: paidSource(anchor),
+          priceSource: paidSource(anchor, ownPack.defaultSize),
           category: normalizeCategory("Other"),
           hasVariants: false,
-          ...pack(args.itemName, size ?? anchor.size, size ? args.unit : undefined),
+          ...ownPack,
         }
       : null;
 
@@ -226,13 +228,15 @@ export const estimateItemPrice = action({
         });
       }
 
+      const answered = pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit);
+
       return {
         estimatedPrice: price ?? undefined,
         // Unset means the AI's own figure
-        priceSource: anchor && isFirm(anchor) ? paidSource(anchor) : undefined,
+        priceSource: anchor && isFirm(anchor) ? paidSource(anchor, priced && answered.defaultSize) : undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
-        ...pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit),
+        ...answered,
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);
