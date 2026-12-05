@@ -3,6 +3,7 @@
 import { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { validateReceiptData } from "../lib/receiptValidation";
+import { numberKey } from "../lib/receiptMatch";
 import { processEarnPoints } from "../points";
 
 /** Returns false when this photo has been saved before. */
@@ -35,6 +36,7 @@ export async function awardScanPoints(
     receiptDate: purchaseDate,
     totalAmount: reading.total,
     receiptNumber,
+    numberKey: numberKey(receiptNumber),
     purchaseTime,
     ocrConfidence: reading.imageQuality,
     firstSeenAt: Date.now(),

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
 import { normalizeStoreName } from "../lib/storeNormalizer";
+import { pricesCanBeShared } from "../receipts/trust";
 
 /**
  * Save price history from receipt items
@@ -31,6 +32,8 @@ export const savePriceHistoryFromReceipt = mutation({
     if (!receipt || receipt.userId !== user._id) {
       throw new Error("Receipt not found or unauthorized");
     }
+
+    if (!pricesCanBeShared(receipt)) return { count: 0 };
 
     // Save price history for each item
     const now = Date.now();

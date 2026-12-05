@@ -9,7 +9,7 @@ const receipt = (id: string, total: number, earnedPoints = true, scannedTotal = 
 function validate(saved: ReturnType<typeof receipt>[], total: number, extra: object = {}) {
   const tables: Record<string, object[]> = {
     receipts: saved,
-    receiptHashes: saved.map((r) => ({ receiptId: r._id, storeName: r.storeName, receiptDate: r.purchaseDate, totalAmount: r.scannedTotal })),
+    receiptHashes: saved.map((r) => ({ receiptId: r._id, storeName: r.storeName, receiptDate: r.purchaseDate, totalAmount: r.scannedTotal, receiptNumber: `n${r.scannedTotal}` })),
     pointsTransactions: saved.filter((r) => r.earnedPoints).map((r) => ({ receiptId: r._id, createdAt: Date.now() })),
   };
   const query = (table: string) => ({
@@ -23,7 +23,7 @@ function validate(saved: ReturnType<typeof receipt>[], total: number, extra: obj
     },
   });
   return validateReceiptData({ db: { query } } as never, "user" as never, "hash", {
-    receiptId: "new" as never, storeName: "Tesco", total, purchaseDate: DATE, imageQuality: 90, ...extra,
+    receiptId: "new" as never, storeName: "Tesco", total, purchaseDate: DATE, receiptNumber: `n${total}`, imageQuality: 90, ...extra,
   });
 }
 
@@ -58,7 +58,7 @@ describe("receipt points rules", () => {
     ["date", { purchaseDate: NaN }],
     ["total", { total: 0 }],
   ])("earns nothing when the %s could not be read", async (_field, missing) => {
-    const ocr = { storeName: "Tesco", total: 9, purchaseDate: DATE, ...missing };
+    const ocr = { storeName: "Tesco", total: 9, purchaseDate: DATE, receiptNumber: "1", ...missing };
     const result = await validateReceiptData({} as never, "user" as never, "hash", ocr);
     expect(result.flags).toContain("unreadable");
   });

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "../_generated/server";
 import { normalizeStoreName } from "../lib/storeNormalizer";
+import { pricesCanBeShared } from "../receipts/trust";
 import { computeConfidence, computeWeightedAverage } from "../lib/priceValidator";
 import { isValidProductName } from "../lib/communityHelpers";
 import { toGroceryTitleCase } from "../lib/titleCase";
@@ -44,6 +45,8 @@ export const upsertFromReceipt = mutation({
     if (!receipt || receipt.userId !== user._id) {
       throw new Error("Receipt not found or unauthorized");
     }
+
+    if (!pricesCanBeShared(receipt)) return { upsertCount: 0, variantsDiscovered: 0 };
 
     const now = Date.now();
     let upsertCount = 0;

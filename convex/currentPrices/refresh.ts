@@ -9,6 +9,7 @@ import {
   type CandidateItem 
 } from "../lib/itemMatcher";
 import { isDuplicateItemName } from "../lib/fuzzyMatch";
+import { pricesCanBeShared } from "../receipts/trust";
 
 export const improveArchivedListPrices = mutation({
   args: { receiptId: v.id("receipts") },
@@ -104,8 +105,10 @@ export const refreshActiveListsFromReceipt = mutation({
             await ctx.db.patch(result.bestMatch.id as Id<"listItems">, { estimatedPrice: result.receiptItem.unitPrice, priceSource: "personal", priceConfidence: 0.95, updatedAt: now });
             listItemsUpdated++;
             totalUpdated++;
-            await learnMapping(ctx, receiptStoreId, result.receiptItem.name, result.bestMatch.name, result.bestMatch.category, result.receiptItem.unitPrice, user._id);
-            learned++;
+            if (pricesCanBeShared(receipt)) {
+              await learnMapping(ctx, receiptStoreId, result.receiptItem.name, result.bestMatch.name, result.bestMatch.category, result.receiptItem.unitPrice, user._id);
+              learned++;
+            }
           }
         }
       }

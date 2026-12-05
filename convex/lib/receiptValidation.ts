@@ -3,6 +3,7 @@ import { getTierFromScans, checkFeatureAccess, getMaxEarningScans } from "./feat
 import { GenericMutationCtx } from "convex/server";
 import { DataModel, Id } from "../_generated/dataModel";
 import { normalizeStoreName } from "./stores/normalization";
+import { compareReceipts, dayKey, numberKey, ReceiptVerdict } from "./receiptMatch";
 
 // Generate SHA-256 hash from ArrayBuffer
 export async function generateImageHash(arrayBuffer: ArrayBuffer): Promise<string> {
@@ -65,41 +66,9 @@ export interface ValidationResult {
   reason?: string;
 }
 
-interface ReceiptIdentity {
-  receiptNumber?: string;
-  purchaseTime?: string;
-  storeName?: string;
-  total?: number;
-  purchaseDate?: string | number;
-}
-
 const MAX_EARNING_SCANS_PER_DAY = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const storeKey = (name?: string) =>
-  normalizeStoreName(name ?? "") ?? (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const dayKey = (date: string | number) => new Date(date).toISOString().slice(0, 10);
-
-const reference = (value?: string) => value?.toLowerCase().replace(/[^a-z0-9]/g, "") || undefined;
-
-/** True or false when both receipts show the value, otherwise unknown. */
-const matches = (a?: string, b?: string) => (a && b ? a === b : undefined);
-
-/**
- * The same paper receipt photographed again: same shop and day, then either the
- * same total (unless both the receipt number and time prove two purchases) or the
- * same receipt number and time (when the total was misread).
- */
-export function isSameReceipt(a: ReceiptIdentity, b: ReceiptIdentity): boolean {
-  if (!a.purchaseDate || !b.purchaseDate) return false;
-  if (dayKey(a.purchaseDate) !== dayKey(b.purchaseDate)) return false;
-  if (storeKey(a.storeName) !== storeKey(b.storeName)) return false;
-  const number = matches(reference(a.receiptNumber), reference(b.receiptNumber));
-  const time = matches(a.purchaseTime, b.purchaseTime);
-  const sameTotal = !!a.total && !!b.total && Math.abs(a.total - b.total) < 0.01;
-  if (sameTotal) return !(number === false && time === false);
-  return number === true && time === true;
-}
+const MAX_SAME_NUMBER = 50;
 
 interface OcrData {
   /** The receipt being validated, already saved, so it is not counted against itself */
@@ -113,11 +82,12 @@ interface OcrData {
   items?: { unitPrice: number }[];
 }
 
-async function hasAlreadyEarned(
+/** How closely this scan matches a receipt that has already earned. */
+async function earnedMatch(
   ctx: GenericMutationCtx<DataModel>,
   userId: Id<"users">,
   receipt: OcrData
-): Promise<boolean> {
+): Promise<ReceiptVerdict> {
   const dayStart = Date.parse(dayKey(receipt.purchaseDate ?? 0));
   const sameDay = await ctx.db
     .query("receiptHashes")
@@ -125,8 +95,17 @@ async function hasAlreadyEarned(
       q.eq("userId", userId).gte("receiptDate", dayStart).lt("receiptDate", dayStart + DAY_MS)
     )
     .collect();
+  // The same printed number is looked for on other dates too, in case a date was misread
+  const key = numberKey(receipt.receiptNumber);
+  const sameNumber = key
+    ? await ctx.db
+        .query("receiptHashes")
+        .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("numberKey", key))
+        .take(MAX_SAME_NUMBER)
+    : [];
 
-  for (const seen of sameDay) {
+  let closest: ReceiptVerdict = "different";
+  for (const seen of [...sameDay, ...sameNumber]) {
     if (seen.receiptId === receipt.receiptId) continue;
     const scanned = {
       storeName: seen.storeName,
@@ -135,15 +114,18 @@ async function hasAlreadyEarned(
       receiptNumber: seen.receiptNumber,
       purchaseTime: seen.purchaseTime,
     };
-    if (!isSameReceipt(scanned, receipt)) continue;
+    const verdict = compareReceipts(scanned, receipt);
+    if (verdict === "different") continue;
     // The points ledger outlives the receipt, so deleting it does not reset this
     const earned = await ctx.db
       .query("pointsTransactions")
       .withIndex("by_receipt_and_type", (q) => q.eq("receiptId", seen.receiptId).eq("type", "earn"))
       .first();
-    if (earned) return true;
+    if (!earned) continue;
+    if (verdict === "same") return verdict;
+    closest = verdict;
   }
-  return false;
+  return closest;
 }
 
 export async function validateReceiptData(
@@ -166,10 +148,10 @@ export async function validateReceiptData(
     flags.push("low_confidence");
   }
 
-  // Shop, date and total are what a repeat photo is recognised by
-  if (!ocrData.purchaseDate || !ocrData.total || !ocrData.storeName || ocrData.storeName === "Unknown Store") {
+  // These are what a repeat photo is recognised by
+  if (!ocrData.receiptNumber || !ocrData.purchaseDate || !ocrData.total || !ocrData.storeName || ocrData.storeName === "Unknown Store") {
     flags.push("unreadable");
-    return { isValid: false, flags, reason: "The shop, date and total must all be readable to earn points." };
+    return { isValid: false, flags, reason: "The receipt number, shop, date and total must all be readable to earn points." };
   }
 
   // 2. Date validation
@@ -230,8 +212,9 @@ export async function validateReceiptData(
 
   // 6. A receipt that has already earned cannot earn again from a new photo.
   // Matched on what was recorded at scan time, which later edits cannot change.
-  if (await hasAlreadyEarned(ctx, userId, ocrData)) {
-    flags.push("duplicate_receipt");
+  const earned = await earnedMatch(ctx, userId, ocrData);
+  if (earned !== "different") {
+    flags.push(earned === "same" ? "duplicate_receipt" : "possible_duplicate");
     return { isValid: false, flags, reason: "This receipt has already earned points." };
   }
 

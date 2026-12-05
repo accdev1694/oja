@@ -37,6 +37,13 @@ export const receiptTables = {
     .index("by_storage", ["imageStorageId"])
     .index("by_user", ["userId"]),
 
+  // Scans sent back once because the receipt number or date could not be read
+  receiptRetakes: defineTable({
+    userId: v.id("users"),
+    total: v.number(),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   // Receipts
   receipts: defineTable({
     userId: v.id("users"),
@@ -121,6 +128,7 @@ export const receiptTables = {
     receiptDate: v.optional(v.number()), // Parsed from OCR
     totalAmount: v.optional(v.number()),
     receiptNumber: v.optional(v.string()),
+    numberKey: v.optional(v.string()),     // receiptNumber without punctuation, for lookup
     purchaseTime: v.optional(v.string()),
     ocrConfidence: v.optional(v.number()), // 0-100
     flags: v.optional(v.array(v.string())), // ["duplicate", "low_confidence", etc]
@@ -129,6 +137,7 @@ export const receiptTables = {
   })
     .index("by_hash", ["imageHash"])
     .index("by_user_and_date", ["userId", "receiptDate"])
+    .index("by_user_and_number", ["userId", "numberKey"])
     .index("by_flags", ["flags"]),
 
   // Store-specific learned mappings (crowdsourced)

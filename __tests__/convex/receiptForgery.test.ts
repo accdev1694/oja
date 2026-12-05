@@ -1,5 +1,6 @@
 import { create, update } from "../../convex/receipts/core";
 import { processEarnPoints } from "../../convex/points";
+import { enrichGlobalFromReceipt } from "../../convex/lib/globalEnrichment";
 
 jest.mock("../../convex/points", () => ({ processEarnPoints: jest.fn(async () => ({ earned: true, pointsAmount: 150 })) }));
 jest.mock("../../convex/lib/analytics", () => ({ trackFunnelEvent: jest.fn(), trackActivity: jest.fn() }));
@@ -33,7 +34,7 @@ function fakeDb(seed: Record<string, Row[]>) {
 
 const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const sent = { imageStorageId: "photo", imageHash: "made-up", storeName: "Tesco", total: 50, purchaseDate: Date.parse(yesterday), imageQuality: 95, items: [{ name: "Milk", quantity: 1, unitPrice: 50, totalPrice: 50 }] };
-const reading = { _id: "reading", userId: "user", imageStorageId: "photo", imageHash: "real", storeName: "Lidl", total: 13.9, purchaseDate: yesterday, imageQuality: 90, details: {}, createdAt: Date.now() };
+const reading = { _id: "reading", userId: "user", imageStorageId: "photo", imageHash: "real", storeName: "Lidl", total: 13.9, purchaseDate: yesterday, imageQuality: 90, details: { receiptNumber: "055263/01" }, createdAt: Date.now() };
 
 describe("only server-read receipts earn", () => {
   beforeEach(() => jest.mocked(processEarnPoints).mockClear());
@@ -43,6 +44,7 @@ describe("only server-read receipts earn", () => {
     await (create as unknown as Handler)._handler(ctx, sent);
     expect(processEarnPoints).not.toHaveBeenCalled();
     expect(tables.receipts[0].fraudFlags).toEqual(["unverified"]);
+    expect(enrichGlobalFromReceipt).not.toHaveBeenCalled();
   });
 
   it("judges a read receipt on the server's values, once", async () => {

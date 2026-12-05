@@ -15,7 +15,8 @@ function find(read: object, saved: { hidden?: boolean; owner?: string; unrecorde
       const all = table === "users" ? [{ _id: "me" }] : table === "receipts" ? [receipt] : saved.unrecorded ? [] : [record];
       // Only the user's own receipts are in the by_user_date range
       const rows = (hash && hash !== "old-photo" ? [] : all).filter((row) => table !== "receipts" || hash || receipt.userId === "me");
-      return { unique: async () => rows[0], first: async () => rows[0] ?? null, collect: async () => rows };
+      const chain = { unique: async () => rows[0], first: async () => rows[0] ?? null, collect: async () => rows, order: () => chain, take: async () => rows };
+      return chain;
     },
   });
   const args = { clerkId: "c", imageHash: "new-photo", storeName: "LIDL", total: 13.9, purchaseDate: "2026-12-03", ...read };
@@ -24,7 +25,7 @@ function find(read: object, saved: { hidden?: boolean; owner?: string; unrecorde
 
 function confirmCheck(others: object[]) {
   const current = { _id: "r2", userId: "me", createdAt: 5, details: { receiptNumber: "2", purchaseTime: "15:00" } };
-  const chain = { unique: async () => ({ _id: "me" }), collect: async () => others };
+  const chain = { unique: async () => ({ _id: "me" }), collect: async () => others, order: () => chain, take: async () => others };
   const ctx = {
     auth: { getUserIdentity: async () => ({ subject: "c" }) },
     db: { query: () => ({ withIndex: () => chain }), get: async () => current },
@@ -71,5 +72,24 @@ describe("the confirm screen's duplicate warning", () => {
   it("warns about an earlier copy only", async () => {
     await expect(confirmCheck([other])).resolves.toMatchObject({ isDuplicate: true });
     await expect(confirmCheck([{ ...other, createdAt: 9 }])).resolves.toMatchObject({ isDuplicate: false });
+  });
+});
+
+describe("a misread date", () => {
+  it("is caught by looking the printed number up on other dates", async () => {
+    const looked: string[] = [];
+    const record = { userId: "me", receiptId: "r1", storeName: "Lidl", totalAmount: 13.9, receiptDate: DATE, receiptNumber: "055263/01", purchaseTime: "10:07" };
+    const receipt = { _id: "r1", userId: "me", storeName: "Lidl", total: 13.9, purchaseDate: DATE };
+    const query = (table: string) => ({
+      withIndex: (index: string) => {
+        if (table === "receiptHashes") looked.push(index);
+        const rows = index === "by_user_and_number" ? [record] : [];
+        return { unique: async () => ({ _id: "me" }), collect: async () => rows, take: async () => rows };
+      },
+    });
+    const args = { clerkId: "c", imageHash: "new", storeName: "Lidl", total: 13.9, purchaseDate: "2026-12-08", receiptNumber: "055263/01", purchaseTime: "10:07" };
+    const found = await (findSaved as unknown as Handler)._handler({ db: { query, get: async () => receipt } }, args);
+    expect(found).toMatchObject({ total: 13.9 });
+    expect(looked).toContain("by_user_and_number");
   });
 });

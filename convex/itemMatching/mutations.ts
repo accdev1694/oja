@@ -13,6 +13,7 @@ import {
   type ReceiptItem,
   type CandidateItem,
 } from "../lib/itemMatcher";
+import { pricesCanBeShared } from "../receipts/trust";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mutations
@@ -155,15 +156,17 @@ export const processReceiptMatching = mutation({
     for (const result of matched) {
       if (result.bestMatch) {
         // Learn this mapping for future use
-        await learnMapping(
-          ctx,
-          storeId,
-          result.receiptItem.name,
-          result.bestMatch.name,
-          result.bestMatch.category,
-          result.receiptItem.unitPrice,
-          user._id
-        );
+        if (pricesCanBeShared(receipt)) {
+          await learnMapping(
+            ctx,
+            storeId,
+            result.receiptItem.name,
+            result.bestMatch.name,
+            result.bestMatch.category,
+            result.receiptItem.unitPrice,
+            user._id
+          );
+        }
 
         // Update the matched item's price if it's a list item
         if (result.bestMatch.type === "list_item") {
@@ -227,15 +230,17 @@ export const confirmMatch = mutation({
     const now = Date.now();
 
     // Learn this mapping
-    await learnMapping(
-      ctx,
-      storeId,
-      pendingMatch.receiptItemName,
-      args.canonicalName,
-      args.category,
-      pendingMatch.receiptItemPrice,
-      user._id
-    );
+    if (pricesCanBeShared(receipt)) {
+      await learnMapping(
+        ctx,
+        storeId,
+        pendingMatch.receiptItemName,
+        args.canonicalName,
+        args.category,
+        pendingMatch.receiptItemPrice,
+        user._id
+      );
+    }
 
     // Update the matched item's price
     if (args.matchType === "list_item" && args.itemId) {
