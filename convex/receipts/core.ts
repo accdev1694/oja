@@ -7,9 +7,8 @@ import { cleanReceiptItems, validateReceiptInput } from "./input";
 import { takeReading } from "./readings";
 import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
-import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
 import { awardScanPoints } from "./award";
-import { sharedLines } from "./trust";
+import { shareReceiptPrices } from "./share";
 import { adminEdit } from "./adminEdit";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -113,6 +112,8 @@ export const create = mutation({
       userId: user._id,
       details: reading?.details,
       readLines: reading?.readLines,
+      readStoreName: reading?.storeName,
+      readPurchaseDate: Date.parse(reading?.purchaseDate ?? "") || undefined,
       listId: args.listId,
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
@@ -134,16 +135,7 @@ export const create = mutation({
       const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, photoHash, reading, cleanedItems);
       if (!isNewPhoto) return receiptId;
 
-      const shared = reading ? sharedLines(reading, cleanedItems) : [];
-      if (shared.length > 0) {
-        await enrichGlobalFromReceipt(ctx as MutationCtx, {
-          userId: user._id,
-          storeName: finalStoreName,
-          normalizedStoreId: args.storeName ? (normalizeStoreName(args.storeName) ?? undefined) : undefined,
-          purchaseDate: args.purchaseDate || now,
-          items: shared,
-        });
-      }
+      await shareReceiptPrices(ctx as MutationCtx, receiptId);
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId, storeName: finalStoreName });
     }
@@ -220,20 +212,8 @@ export const update = mutation({
     if (args.processingStatus === "completed") {
       // Use merged data from updates + original receipt (avoid redundant db.get)
       const finalStoreName = (updates.storeName as string) || receipt.storeName;
-      const finalNormalizedStoreId = (updates.normalizedStoreId as string | undefined) || receipt.normalizedStoreId;
-      const finalPurchaseDate = (updates.purchaseDate as number) || receipt.purchaseDate;
-      const finalItems = (updates.items as typeof receipt.items) || receipt.items;
 
-      const shared = sharedLines(receipt, finalItems ?? []);
-      if (shared.length > 0) {
-        await enrichGlobalFromReceipt(ctx as MutationCtx, {
-          userId: user._id,
-          storeName: finalStoreName,
-          normalizedStoreId: finalNormalizedStoreId,
-          purchaseDate: finalPurchaseDate,
-          items: shared,
-        });
-      }
+      await shareReceiptPrices(ctx as MutationCtx, args.id);
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId: args.id, storeName: finalStoreName });
     }

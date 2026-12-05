@@ -1,5 +1,8 @@
 import { adminEdit } from "../../convex/receipts/adminEdit";
 import { sharedLines } from "../../convex/receipts/trust";
+import { shareReceiptPrices } from "../../convex/receipts/share";
+import { enrichGlobalFromReceipt } from "../../convex/lib/globalEnrichment";
+import { learnMapping } from "../../convex/lib/matching/matcher";
 import { bulkUpsert, bulkUpsertSeeded, enrichFromScan } from "../../convex/itemVariants/mutations";
 import { mergeSides } from "../../hooks/scanner/scanPipeline";
 import { requirePermission } from "../../convex/admin/helpers";
@@ -12,6 +15,7 @@ jest.mock("../../convex/_generated/server", () => ({
 }));
 jest.mock("../../convex/_generated/api", () => ({ api: {}, internal: { insights: {} } }));
 jest.mock("../../convex/admin/helpers", () => ({ requirePermission: jest.fn() }));
+jest.mock("../../convex/lib/globalEnrichment", () => ({ enrichGlobalFromReceipt: jest.fn() }));
 jest.mock("../../convex/lib/auth", () => ({ requireCurrentUser: jest.fn() }));
 
 const read = { name: "Baked Beans", quantity: 1, unitPrice: 1.4, size: "415g", unit: "g" };
@@ -107,5 +111,46 @@ describe("reading a second side", () => {
 
   it("prefers a size found on the new side", () => {
     expect(mergeSides(first, { ...both, size: "200g", unit: "g" })).toMatchObject({ size: "200g" });
+  });
+});
+
+describe("sharing a receipt's prices", () => {
+  const stored = { userId: "u1", details: {}, readLines: [read], items: [read], storeName: "Waitrose", purchaseDate: 9e12, readStoreName: "Aldi", readPurchaseDate: 1000, createdAt: 2000 };
+  const share = async (change: object) => {
+    const db = { get: async () => ({ ...stored, ...change }), patch: jest.fn() };
+    const count = await shareReceiptPrices({ db } as never, "r1" as never);
+    return { count, db };
+  };
+  const enrich = enrichGlobalFromReceipt as jest.Mock;
+  beforeEach(() => enrich.mockClear());
+
+  it("uses the shop and date read from the photo, not the edited ones", async () => {
+    const { db } = await share({});
+    expect(enrich.mock.calls[0][1]).toMatchObject({ storeName: "Aldi", purchaseDate: 1000, items: [read] });
+    expect(db.patch).toHaveBeenCalledWith("r1", expect.objectContaining({ sharedAt: expect.any(Number) }));
+  });
+
+  it("happens only once", async () => {
+    expect((await share({ sharedAt: 1 })).count).toBe(0);
+    expect(enrich).not.toHaveBeenCalled();
+  });
+});
+
+describe("a learned store mapping", () => {
+  const known = { _id: "m1", canonicalName: "Beans", confirmationCount: 4, lastConfirmedBy: "u1" };
+  const learn = async (name: string, user: string) => {
+    const patch = jest.fn();
+    const db = { query: () => ({ withIndex: () => ({ first: async () => known }) }), patch };
+    await learnMapping({ db } as never, "aldi", "BKD BNS", name, undefined, 1, user as never);
+    return patch.mock.calls[0][1].confirmationCount;
+  };
+
+  it("counts another person agreeing, not the same person repeating", async () => {
+    await expect(learn("Beans", "u2")).resolves.toBe(5);
+    await expect(learn("Beans", "u1")).resolves.toBe(4);
+  });
+
+  it("starts over when its meaning changes", async () => {
+    await expect(learn("Caviar", "u2")).resolves.toBe(1);
   });
 });

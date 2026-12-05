@@ -13,7 +13,7 @@ import {
   type ReceiptItem,
   type CandidateItem,
 } from "../lib/itemMatcher";
-import { sharedLines } from "../receipts/trust";
+import { mappingStore } from "../receipts/trust";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mutations
@@ -156,10 +156,11 @@ export const processReceiptMatching = mutation({
     for (const result of matched) {
       if (result.bestMatch) {
         // Learn this mapping for future use
-        if (sharedLines(receipt, [result.receiptItem]).length > 0) {
+        const shop = mappingStore(receipt, result.receiptItem.name, result.receiptItem.unitPrice);
+        if (shop) {
           await learnMapping(
             ctx,
-            storeId,
+            shop,
             result.receiptItem.name,
             result.bestMatch.name,
             result.bestMatch.category,
@@ -223,18 +224,20 @@ export const confirmMatch = mutation({
       throw new Error("Pending match not found or unauthorized");
     }
 
+    // A match is answered once; answering again would repeat what it taught
+    if (pendingMatch.status !== "pending") return { success: true };
+
     const receipt = await ctx.db.get(pendingMatch.receiptId);
     if (!receipt) throw new Error("Receipt not found");
 
-    const storeId = receipt.normalizedStoreId || "unknown";
     const now = Date.now();
 
     // Learn this mapping
-    const line = receipt.items.find((i) => i.name === pendingMatch.receiptItemName && i.unitPrice === pendingMatch.receiptItemPrice);
-    if (line && sharedLines(receipt, [line]).length > 0) {
+    const shop = mappingStore(receipt, pendingMatch.receiptItemName, pendingMatch.receiptItemPrice);
+    if (shop) {
       await learnMapping(
         ctx,
-        storeId,
+        shop,
         pendingMatch.receiptItemName,
         args.canonicalName,
         args.category,

@@ -13,6 +13,9 @@ import type { Id } from "../_generated/dataModel";
 import { isValidProductName, variantKey } from "./communityHelpers";
 import { normalizeItemName } from "./fuzzyMatch";
 import { cleanItemForStorage } from "./itemNameParser";
+import { computeConfidence } from "./priceValidator";
+
+const daysSince = (date: number, now: number) => Math.max(0, (now - date) / 86_400_000);
 
 /**
  * Enrich global product DB from a scanned product.
@@ -235,13 +238,16 @@ export async function enrichGlobalFromReceipt(
       const newReportCount = existingPrice.reportCount + 1;
       const newAverage = (oldTotal + item.unitPrice) / newReportCount;
 
+      // An older receipt adds to the history without replacing a newer price
+      const newest = receipt.purchaseDate >= existingPrice.lastSeenDate;
       await ctx.db.patch(existingPrice._id, {
-        unitPrice: item.unitPrice, // Freshest price
+        unitPrice: newest ? item.unitPrice : existingPrice.unitPrice,
         averagePrice: newAverage,
         minPrice: Math.min(existingPrice.minPrice ?? item.unitPrice, item.unitPrice),
         maxPrice: Math.max(existingPrice.maxPrice ?? item.unitPrice, item.unitPrice),
         reportCount: newReportCount,
-        lastSeenDate: receipt.purchaseDate,
+        lastSeenDate: Math.max(receipt.purchaseDate, existingPrice.lastSeenDate),
+        confidence: computeConfidence(newReportCount, daysSince(receipt.purchaseDate, now)),
         lastReportedBy: receipt.userId,
         normalizedStoreId: receipt.normalizedStoreId,
         region,
@@ -262,7 +268,7 @@ export async function enrichGlobalFromReceipt(
         minPrice: item.unitPrice,
         maxPrice: item.unitPrice,
         reportCount: 1,
-        confidence: 0.8, // Initial high confidence for receipt data
+        confidence: computeConfidence(1, daysSince(receipt.purchaseDate, now)),
         lastSeenDate: receipt.purchaseDate,
         lastReportedBy: receipt.userId,
         updatedAt: now,

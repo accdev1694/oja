@@ -1,11 +1,8 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "../_generated/server";
-import { normalizeStoreName } from "../lib/storeNormalizer";
-import { pricesCanBeShared, sharedLines } from "../receipts/trust";
-import { computeConfidence, computeWeightedAverage } from "../lib/priceValidator";
-import { isValidProductName } from "../lib/communityHelpers";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
+import { shareReceiptPrices } from "../receipts/share";
 
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -46,120 +43,9 @@ export const upsertFromReceipt = mutation({
       throw new Error("Receipt not found or unauthorized");
     }
 
-    if (!pricesCanBeShared(receipt)) return { upsertCount: 0, variantsDiscovered: 0 };
-
-    const now = Date.now();
-    let upsertCount = 0;
-    let variantsDiscovered = 0;
-    const normalizedStoreId = normalizeStoreName(receipt.storeName);
-    const region = user.postcodePrefix || user.country || "UK";
-
-    for (const item of sharedLines(receipt, receipt.items)) {
-
-      // cleanItemForStorage is MANDATORY (CLAUDE.md rule #13): it canonicalises
-      // bare-number sizes like "250" + "g" → "250g" so downstream writes never
-      // store a size field that means nothing on its own. Hoisted above the
-      // price upsert so currentPrices rows also get canonical size/unit —
-      // previously only the itemVariants write used the cleaned pair.
-      const cleanedVariant = cleanItemForStorage(item.name, item.size, item.unit);
-      const normalizedName = cleanedVariant.name.toLowerCase().trim();
-      const canonicalSizeUnit =
-        cleanedVariant.size && cleanedVariant.unit
-          ? { size: cleanedVariant.size, unit: cleanedVariant.unit }
-          : {};
-
-      const existing = await ctx.db
-        .query("currentPrices")
-        .withIndex("by_item_store_region", (q) =>
-          q.eq("normalizedName", normalizedName).eq("storeName", receipt.storeName).eq("region", region)
-        )
-        .first();
-
-      const daysSinceReceipt = Math.max(0, (now - receipt.purchaseDate) / (1000 * 60 * 60 * 24));
-
-      // Saving the receipt has already recorded this sighting, so do not count it twice
-      const counted = existing?.lastReportedBy === user._id && existing.lastSeenDate === receipt.purchaseDate && existing.unitPrice === item.unitPrice;
-      if (existing) {
-        if (!counted && receipt.purchaseDate >= existing.lastSeenDate) {
-          const newReportCount = existing.reportCount + 1;
-          const confidence = computeConfidence(newReportCount, daysSinceReceipt);
-
-          await ctx.db.patch(existing._id, {
-            unitPrice: item.unitPrice,
-            itemName: toGroceryTitleCase(item.name),
-            ...canonicalSizeUnit,
-            ...(normalizedStoreId && { normalizedStoreId }),
-            region,
-            minPrice: existing.minPrice !== undefined ? Math.min(existing.minPrice, item.unitPrice) : item.unitPrice,
-            maxPrice: existing.maxPrice !== undefined ? Math.max(existing.maxPrice, item.unitPrice) : item.unitPrice,
-            averagePrice: existing.averagePrice !== undefined
-              ? computeWeightedAverage(existing.averagePrice, existing.reportCount, item.unitPrice, daysSinceReceipt)
-              : item.unitPrice,
-            confidence,
-            lastSeenDate: receipt.purchaseDate,
-            reportCount: newReportCount,
-            lastReportedBy: user._id,
-            updatedAt: now,
-          });
-          upsertCount++;
-        }
-      } else {
-        const confidence = computeConfidence(1, daysSinceReceipt);
-        await ctx.db.insert("currentPrices", {
-          normalizedName,
-          itemName: toGroceryTitleCase(item.name),
-          storeName: receipt.storeName,
-          ...(normalizedStoreId && { normalizedStoreId }),
-          region,
-          ...canonicalSizeUnit,
-          unitPrice: item.unitPrice,
-          averagePrice: item.unitPrice,
-          minPrice: item.unitPrice,
-          maxPrice: item.unitPrice,
-          confidence,
-          lastSeenDate: receipt.purchaseDate,
-          reportCount: 1,
-          lastReportedBy: user._id,
-          updatedAt: now,
-        });
-        upsertCount++;
-      }
-
-      // Variant discovery / Bracket matching logic could be extracted further if needed
-      // Keeping it here for now as part of the core upsert flow.
-      if (cleanedVariant.size && cleanedVariant.unit) {
-        const baseItem = normalizedName.replace(/\d+\s*(ml|l|g|kg|pt|pint|pints|pack|oz|lb)\b/gi, "").replace(/\s+/g, " ").trim();
-        const existingVariants = await ctx.db.query("itemVariants").withIndex("by_base_item", (q) => q.eq("baseItem", baseItem || normalizedName)).collect();
-        const isDuplicate = existingVariants.some((v) => v.variantName.toLowerCase() === cleanedVariant.name.toLowerCase());
-
-        if (!isDuplicate) {
-          if (isValidProductName(cleanedVariant.name)) {
-            await ctx.db.insert("itemVariants", {
-              baseItem: baseItem || normalizedName,
-              variantName: toGroceryTitleCase(cleanedVariant.name),
-              size: cleanedVariant.size,
-              unit: cleanedVariant.unit,
-              category: item.category || "Other",
-              source: "receipt_discovered",
-              scanCount: 1,
-              userCount: 1,
-              lastSeenAt: now,
-            });
-            variantsDiscovered++;
-          }
-        } else {
-          const matchingVariant = existingVariants.find((v) => v.variantName.toLowerCase() === cleanedVariant.name.toLowerCase());
-          if (matchingVariant) {
-            await ctx.db.patch(matchingVariant._id, {
-              scanCount: (matchingVariant.scanCount ?? 0) + 1,
-              userCount: (matchingVariant.userCount ?? 0) + 1,
-              lastSeenAt: now,
-            });
-          }
-        }
-      }
-    }
-    return { upsertCount, variantsDiscovered };
+    // Saving the receipt normally shares it already; this never counts it again
+    const upsertCount = await shareReceiptPrices(ctx, args.receiptId);
+    return { upsertCount, variantsDiscovered: 0 };
   },
 });
 

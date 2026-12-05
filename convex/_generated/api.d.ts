@@ -184,6 +184,7 @@ import type * as receipts from "../receipts.js";
 import type * as receipts_award from "../receipts/award.js";
 import type * as receipts_adminEdit from "../receipts/adminEdit.js";
 import type * as receipts_readLines from "../receipts/readLines.js";
+import type * as receipts_share from "../receipts/share.js";
 import type * as receipts_core from "../receipts/core.js";
 import type * as migrations_backfillReceiptNumberKey from "../migrations/backfillReceiptNumberKey.js";
 import type * as receipts_duplicates from "../receipts/duplicates.js";
@@ -424,6 +425,7 @@ declare const fullApi: ApiFromModules<{
   "receipts/award": typeof receipts_award;
   "receipts/adminEdit": typeof receipts_adminEdit;
   "receipts/readLines": typeof receipts_readLines;
+  "receipts/share": typeof receipts_share;
   "receipts/core": typeof receipts_core;
   "receipts/duplicates": typeof receipts_duplicates;
   "migrations/backfillReceiptNumberKey": typeof migrations_backfillReceiptNumberKey;

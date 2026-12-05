@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { cleanItemForStorage } from "../lib/itemNameParser";
+import { normalizeStoreName } from "../lib/storeNormalizer";
 
 /**
  * Shared price data is only taken from receipts the server read from a photo.
@@ -33,4 +34,14 @@ export function sharedLines(
     const at = unused.findIndex((read) => read.key === lineKey(item));
     return at < 0 ? [] : [unused.splice(at, 1)[0].line];
   });
+}
+
+/**
+ * The shop a receipt match may teach everyone about, or null when the line is not
+ * one the server read. The app can edit the receipt's own shop name, so it is not used.
+ */
+export function mappingStore(receipt: Doc<"receipts">, name: string, unitPrice: number): string | null {
+  const line = receipt.items.find((item) => item.name === name && item.unitPrice === unitPrice);
+  if (!line || sharedLines(receipt, [line]).length === 0) return null;
+  return normalizeStoreName(receipt.readStoreName ?? "") ?? null;
 }
