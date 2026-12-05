@@ -263,6 +263,7 @@ export const confirmMatch = mutation({
         if (pantryItem) {
           await ctx.db.patch(pantryItemId, {
             lastPrice: pendingMatch.receiptItemPrice,
+            priceSource: "receipt",
             updatedAt: now,
           });
         }

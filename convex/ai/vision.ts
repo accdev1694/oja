@@ -322,7 +322,9 @@ Return ONLY valid JSON.`;
       const guess = typeof parsed.estimatedPrice === "number" && isFinite(parsed.estimatedPrice) && parsed.estimatedPrice > 0 ? parsed.estimatedPrice : undefined;
       // A price seen on a receipt beats the AI's guess; a failed lookup must not fail the scan
       const brand = typeof parsed.brand === "string" ? parsed.brand : undefined;
-      const paid = await knownPrice(ctx, { name, brand, size }).catch(() => undefined);
+      // Matched on the uncut name: a dropped last word can name a different product
+      const fullName = typeof parsed.name === "string" ? parsed.name : name;
+      const paid = await knownPrice(ctx, { name: fullName, brand, size }).catch(() => undefined);
 
       return {
         success: true,

@@ -1,5 +1,6 @@
 import { find } from "../../convex/lib/knownPrice";
 import { enrichGlobalFromProductScan } from "../../convex/lib/globalEnrichment";
+import { confirmMatch } from "../../convex/itemMatching/mutations";
 import { addBatchFromScan } from "../../convex/pantry/scan";
 import { makeCtx, type Handler } from "../mocks/priceCtx";
 
@@ -53,6 +54,9 @@ describe("the price offered on a product scan", () => {
     ["another brand's or own-label line", { itemName: "Baked Beans" }],
     ["a longer product name", { itemName: "Heinz Baked Beans Sausages" }],
     ["another size", { size: "200g" }],
+    ["a multipack of the same product", { itemName: "Heinz Baked Beans 4pk" }],
+    ["a 6 pack of the same product", { itemName: "Heinz Baked Beans 6 Pack" }],
+    ["a line whose name states another size", { itemName: "Heinz Baked Beans 200g" }],
     ["a line with no size, such as loose goods", { size: undefined, unit: undefined }],
   ])("is not borrowed from %s", async (_case, change) => {
     await expect(lookup([{ ...row, ...change }], [])).resolves.toBeNull();
@@ -108,5 +112,15 @@ describe("saving a scanned product", () => {
 
   it("labels its price as an estimate", async () => {
     await expect(restock("ai_estimate")).resolves.toMatchObject({ lastPrice: 9.99, priceSource: "ai_estimate" });
+  });
+});
+
+describe("a receipt match confirmed for a pantry item", () => {
+  it("labels the price as paid, so a later scan guess cannot replace it", async () => {
+    const pending = { userId: "u1", receiptId: "r1", receiptItemName: "Marker Set", receiptItemPrice: 1.55 };
+    const made = makeCtx({ users: [{ _id: "u1", clerkId: "c1" }] }, { m1: pending, r1: { trusted: false }, p1: { lastPrice: 1.2, priceSource: "ai_estimate" } });
+    const db = { ...made.ctx.db, normalizeId: (_table: string, id: string) => id, query: (table: string) => made.ctx.db.query(table) };
+    await (confirmMatch as unknown as Handler)({ ...made.ctx, db }, { pendingMatchId: "m1", matchType: "pantry_item", itemId: "p1", canonicalName: "Marker Set" });
+    expect(made.patch).toHaveBeenCalledWith("p1", expect.objectContaining({ lastPrice: 1.55, priceSource: "receipt" }));
   });
 });

@@ -8,8 +8,9 @@ import { isSameSize, sizeLabel } from "./sameSize";
 
 const RECENT = 300;
 
-// Receipt names often start with the printed size, which is compared on its own
-const SIZE_IN_NAME = /\b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?|pk|pack)\b/gi;
+// Receipt names often start with the printed size, which is compared on its own.
+// Pack counts stay as words: a 4pk is not a single item
+const SIZE_IN_NAME = /\b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?)\b/gi;
 
 const words = (text: string) =>
   [...new Set(text.replace(SIZE_IN_NAME, " ").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
@@ -37,6 +38,8 @@ interface Product {
 function isSameProduct(scan: Product, row: { itemName: string; size?: string; unit?: string }) {
   const size = sizeLabel(row.size, row.unit);
   if (!scan.size || !size || !isSameSize(scan.size, size)) return false;
+  // A size printed in the name must agree with the size scanned
+  if (row.itemName.match(SIZE_IN_NAME)?.some((named) => !isSameSize(scan.size!, named))) return false;
   return words(row.itemName) === words(`${scan.name} ${scan.brand ?? ""}`);
 }
 
