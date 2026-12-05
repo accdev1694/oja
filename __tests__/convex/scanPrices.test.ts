@@ -13,31 +13,52 @@ jest.mock("../../convex/_generated/api", () => ({ api: {}, internal: { insights:
 
 type Run = (ctx: unknown, args: object) => Promise<unknown>;
 
-function lookup(own: object[], shared: object[]) {
+const row = { itemName: "Heinz Baked Beans", size: "415g", unit: "g", unitPrice: 1.4, purchaseDate: 2, lastSeenDate: 2, reportCount: 1 };
+const scan = { clerkId: "c", name: "Baked Beans Heinz", brand: "Heinz", size: "415g" };
+
+function lookup(own: object[], shared: object[], change: object = {}) {
+  const asked: [string, string, unknown][] = [];
   const query = (table: string) => ({
-    withIndex: () => {
+    withIndex: (index: string, build: (q: unknown) => unknown) => {
+      const q = { eq: (_field: string, value: unknown) => { asked.push([table, index, value]); return q; } };
+      build(q);
       const rows = table === "priceHistory" ? own : table === "currentPrices" ? shared : [{ _id: "me" }];
       const chain = { unique: async () => rows[0], order: () => chain, take: async () => rows };
       return chain;
     },
   });
-  return (find as unknown as Run)({ db: { query } }, { clerkId: "c", name: "Sketch Marker Set", size: "12 pack" });
+  const price = (find as unknown as Run)({ db: { query } }, { ...scan, ...change }) as Promise<number | null>;
+  return Object.assign(price, { asked });
 }
-
-const row = { itemName: "Sketch Marker Set", size: "12 pack", unitPrice: 2.99, purchaseDate: 2, lastSeenDate: 2, reportCount: 1 };
 
 describe("the price offered on a product scan", () => {
   it("is what the user last paid", async () => {
-    await expect(lookup([{ ...row, unitPrice: 3.49, purchaseDate: 1 }, row], [{ ...row, unitPrice: 5 }])).resolves.toBe(2.99);
+    await expect(lookup([{ ...row, unitPrice: 1.6, purchaseDate: 1 }, row], [{ ...row, unitPrice: 5 }])).resolves.toBe(1.4);
   });
 
   it("otherwise comes from another receipt, never from an estimate", async () => {
-    await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }, { ...row, unitPrice: 3.29 }])).resolves.toBe(3.29);
+    await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }, { ...row, unitPrice: 1.5 }])).resolves.toBe(1.5);
     await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }])).resolves.toBeNull();
   });
 
-  it("is not borrowed from another size or product", async () => {
-    await expect(lookup([{ ...row, size: "35 pack" }, { ...row, itemName: "Colouring Book" }], [])).resolves.toBeNull();
+  it("reads only this user's history, and the shared name", async () => {
+    const looked = lookup([], []);
+    await looked;
+    expect(looked.asked).toContainEqual(["priceHistory", "by_user", "me"]);
+    expect(looked.asked).toContainEqual(["currentPrices", "by_item", "baked beans heinz"]);
+  });
+
+  it.each([
+    ["another brand's or own-label line", { itemName: "Baked Beans" }],
+    ["a longer product name", { itemName: "Heinz Baked Beans Sausages" }],
+    ["another size", { size: "200g" }],
+    ["a line with no size, such as loose goods", { size: undefined, unit: undefined }],
+  ])("is not borrowed from %s", async (_case, change) => {
+    await expect(lookup([{ ...row, ...change }], [])).resolves.toBeNull();
+  });
+
+  it("is not offered when the scan shows no size", async () => {
+    await expect(lookup([{ ...row, size: undefined }], [], { size: undefined })).resolves.toBeNull();
   });
 });
 
@@ -55,6 +76,16 @@ describe("saving a scanned product", () => {
     expect(written[0][1].estimatedPrice).toBeUndefined();
   });
 
+  it("keeps the price out of an existing catalogue entry too", async () => {
+    const variant = { _id: "v1", baseItem: "sketch marker set", variantName: "Sketch Marker Set 12 pack", size: "12 pack" };
+    const patch = jest.fn();
+    const db = { query: () => ({ withIndex: () => ({ collect: async () => [variant], first: async () => null }) }), insert: jest.fn(), patch };
+    const item = { name: "Sketch Marker Set", category: "Household", size: "12 pack", unit: "pack", estimatedPrice: 9.99, confidence: 95 };
+    await enrichGlobalFromProductScan({ db } as never, item, "u1" as never);
+    expect(patch).toHaveBeenCalledWith("v1", expect.not.objectContaining({ estimatedPrice: 9.99 }));
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
   // The pantry fields written when a scanned product is already in the pantry
   const restock = async (priceSource: string) => {
     const pantry = { _id: "p1", userId: "u1", name: "Sketch Marker Set", defaultSize: "12 pack", defaultUnit: "pack", status: "active", lastPrice: 2.99, priceSource };
@@ -64,8 +95,8 @@ describe("saving a scanned product", () => {
     return made.patch.mock.calls.find(([id]) => id === "p1")?.[1];
   };
 
-  it("never replaces a receipt price in the pantry", async () => {
-    const written = await restock("receipt");
+  it.each(["receipt", "personal", "user", "manual", "crowdsourced"])("never replaces a %s price in the pantry", async (source) => {
+    const written = await restock(source);
     expect(written).toMatchObject({ stockLevel: "stocked" });
     expect(written).not.toHaveProperty("lastPrice");
   });

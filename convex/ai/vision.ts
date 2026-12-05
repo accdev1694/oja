@@ -321,7 +321,8 @@ Return ONLY valid JSON.`;
       const size = typeof parsed.size === "string" ? parsed.size : undefined;
       const guess = typeof parsed.estimatedPrice === "number" && isFinite(parsed.estimatedPrice) && parsed.estimatedPrice > 0 ? parsed.estimatedPrice : undefined;
       // A price seen on a receipt beats the AI's guess; a failed lookup must not fail the scan
-      const paid = await knownPrice(ctx, name, size).catch(() => undefined);
+      const brand = typeof parsed.brand === "string" ? parsed.brand : undefined;
+      const paid = await knownPrice(ctx, { name, brand, size }).catch(() => undefined);
 
       return {
         success: true,
@@ -330,7 +331,7 @@ Return ONLY valid JSON.`;
         quantity: typeof parsed.quantity === "number" ? parsed.quantity : 1,
         size,
         unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
-        brand: typeof parsed.brand === "string" ? parsed.brand : undefined,
+        brand,
         estimatedPrice: paid ?? guess,
         priceFromReceipt: paid !== undefined,
         confidence,
