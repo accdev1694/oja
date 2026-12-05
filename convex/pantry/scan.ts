@@ -10,6 +10,7 @@ import {
 import { getIconForItem } from "../iconMapping";
 import { checkFeatureAccess } from "../lib/featureGating";
 import { isDuplicateItem } from "../lib/fuzzyMatch";
+import { listSourceFromPantry } from "../lib/priceSource";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { normalizeCategory } from "../lib/categoryNormalizer";
@@ -80,7 +81,10 @@ export const addBatchFromScan = mutation({
         const wasArchived = existingItem.status === "archived";
         await ctx.db.patch(existingItem._id, {
           stockLevel: "stocked",
-          ...(item.estimatedPrice != null ? { lastPrice: item.estimatedPrice, priceSource: "receipt" } : {}),
+          // A scan price may be a guess, so it only ever replaces another estimate
+          ...(item.estimatedPrice != null && (existingItem.lastPrice == null || listSourceFromPantry(existingItem.priceSource) === "ai")
+            ? { lastPrice: item.estimatedPrice, priceSource: "ai_estimate" }
+            : {}),
           ...(cleaned.size ? { defaultSize: cleaned.size, defaultUnit: cleaned.unit } : {}),
           ...(item.quantity ? { quantity: (existingItem.quantity ?? 0) + item.quantity } : {}),
           purchaseCount: (existingItem.purchaseCount ?? 0) + 1,

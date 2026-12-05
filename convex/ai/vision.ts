@@ -17,6 +17,7 @@ import { sanitizeReceiptDetails } from "../lib/receiptDetails";
 import { receiptPrompt } from "./receiptPrompt";
 import { duplicateRejection } from "../receipts/duplicates";
 import { retakeRejection } from "../receipts/retakes";
+import { knownPrice } from "../lib/knownPrice";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -316,15 +317,25 @@ Return ONLY valid JSON.`;
         };
       }
 
+      const name = typeof parsed.name === "string" ? toGroceryTitleCase(parsed.name.slice(0, 30)) : "Unknown Product";
+      const size = typeof parsed.size === "string" ? parsed.size : undefined;
+      const guess = typeof parsed.estimatedPrice === "number" && isFinite(parsed.estimatedPrice) && parsed.estimatedPrice > 0 ? parsed.estimatedPrice : undefined;
+      // A price seen on a receipt beats the AI's guess; a failed lookup must not fail the scan
+      const brand = typeof parsed.brand === "string" ? parsed.brand : undefined;
+      // Matched on the uncut name: a dropped last word can name a different product
+      const fullName = typeof parsed.name === "string" ? parsed.name : name;
+      const paid = await knownPrice(ctx, { name: fullName, brand, size }).catch(() => undefined);
+
       return {
         success: true,
-        name: typeof parsed.name === "string" ? toGroceryTitleCase(parsed.name.slice(0, 30)) : "Unknown Product",
+        name,
         category: typeof parsed.category === "string" ? normalizeCategory(parsed.category) : "Other",
         quantity: typeof parsed.quantity === "number" ? parsed.quantity : 1,
-        size: typeof parsed.size === "string" ? parsed.size : undefined,
+        size,
         unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
-        brand: typeof parsed.brand === "string" ? parsed.brand : undefined,
-        estimatedPrice: typeof parsed.estimatedPrice === "number" && isFinite(parsed.estimatedPrice) && parsed.estimatedPrice > 0 ? parsed.estimatedPrice : undefined,
+        brand,
+        estimatedPrice: paid ?? guess,
+        priceFromReceipt: paid !== undefined,
         confidence,
         sizeSource: typeof parsed.sizeSource === "string" ? parsed.sizeSource : "unknown",
       };
