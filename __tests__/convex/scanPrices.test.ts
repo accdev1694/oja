@@ -46,6 +46,7 @@ describe("the price offered on a product scan", () => {
     await looked;
     expect(looked.asked).toContainEqual(["priceHistory", "by_user", "me"]);
     expect(looked.asked).toContainEqual(["currentPrices", "by_item", "baked beans heinz"]);
+    expect(looked.asked).toContainEqual(["currentPrices", "by_item", "heinz baked beans"]);
   });
 
   it.each([
@@ -55,6 +56,10 @@ describe("the price offered on a product scan", () => {
     ["a line with no size, such as loose goods", { size: undefined, unit: undefined }],
   ])("is not borrowed from %s", async (_case, change) => {
     await expect(lookup([{ ...row, ...change }], [])).resolves.toBeNull();
+  });
+
+  it("is found on a receipt line that leads with the size", async () => {
+    await expect(lookup([{ ...row, itemName: "415g Heinz Baked Beans" }], [])).resolves.toBe(1.4);
   });
 
   it("is not offered when the scan shows no size", async () => {

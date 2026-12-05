@@ -8,8 +8,20 @@ import { isSameSize, sizeLabel } from "./sameSize";
 
 const RECENT = 300;
 
+// Receipt names often start with the printed size, which is compared on its own
+const SIZE_IN_NAME = /b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?|pk|pack)b/gi;
+
 const words = (text: string) =>
-  [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
+  [...new Set(text.replace(SIZE_IN_NAME, " ").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
+
+/** Shared prices are keyed on the printed name, which usually leads with the brand. */
+function sharedKeys({ name, brand }: Product): string[] {
+  const scanned = name.toLowerCase().trim();
+  const maker = brand?.toLowerCase().trim();
+  if (!maker) return [scanned];
+  const rest = scanned.replace(maker, " ").replace(/\s+/g, " ").trim();
+  return [...new Set([scanned, `${maker} ${rest}`.trim()])];
+}
 
 interface Product {
   name: string;
@@ -42,7 +54,10 @@ export const find = internalQuery({
     if (paid) return paid.unitPrice;
 
     // Otherwise the latest price from anyone's receipt. Rows with no reports are estimates
-    const shared = await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", scan.name.toLowerCase().trim())).take(RECENT);
+    const shared = [];
+    for (const key of sharedKeys(scan)) {
+      shared.push(...(await ctx.db.query("currentPrices").withIndex("by_item", (q) => q.eq("normalizedName", key)).take(RECENT)));
+    }
     const seen = shared
       .filter((row) => row.reportCount > 0 && row.unitPrice > 0 && isSameProduct(scan, row))
       .sort((a, b) => b.lastSeenDate - a.lastSeenDate)[0];
