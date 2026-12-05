@@ -48,6 +48,8 @@ const DAY = 86_400_000;
 const MAX_AGE = 365 * DAY;
 /** Older than this, a price is only a fallback */
 const FRESH_AGE = 90 * DAY;
+/** What you paid at this shop yourself stays good for longer */
+const OWN_FRESH_AGE = 180 * DAY;
 const STALE_TRUST = 0.7;
 /** The tiers from here on are for another pack size */
 const OTHER_SIZE_TIER = 5;
@@ -129,7 +131,9 @@ export function anchorPrice(target: Target, rows: Evidence[], now = Date.now()):
   if (usable.length === 0) return undefined;
 
   // The right pack comes before another, then a recent price before an old one, then closeness
-  const rank = (row: Weighed) => (row.tier >= OTHER_SIZE_TIER ? 2 : 0) + (now - row.date > FRESH_AGE ? 1 : 0);
+  const yourShop = (row: Weighed) => row.source === "own" && (!target.storeId || row.storeId === target.storeId);
+  const old = (row: Weighed) => now - row.date > (yourShop(row) ? OWN_FRESH_AGE : FRESH_AGE);
+  const rank = (row: Weighed) => (row.tier >= OTHER_SIZE_TIER ? 2 : 0) + (old(row) ? 1 : 0);
   const group = Math.min(...usable.map(rank));
   const grouped = usable.filter((row) => rank(row) === group);
   const stale = group % 2 === 1;

@@ -22,6 +22,14 @@ describe("recent prices first", () => {
     expect(price([oldHere, newElsewhere])?.price).toBe(1.4);
   });
 
+  it("keeps your own receipt at this shop good for 180 days", () => {
+    const mine = (days: number, storeId = "aldi") => row({ source: "own", storeId, date: NOW - days * DAY });
+    const other = row({ price: 1.4, storeId: "tesco" });
+    expect(price([mine(120), other])).toMatchObject({ price: 1, firm: true });
+    expect(price([mine(200), other])?.price).toBe(1.4);
+    expect(price([mine(120, "lidl"), other])?.price).toBe(1.4);
+  });
+
   it("falls back to an old price, trusted less", () => {
     expect(price([oldHere])).toMatchObject({ price: 1, firm: false });
     expect(price([oldHere])!.confidence).toBeLessThan(price([row()])!.confidence);
