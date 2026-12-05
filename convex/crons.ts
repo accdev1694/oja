@@ -245,6 +245,14 @@ crons.weekly(
   { day: "friday" }
 );
 
+// Raises an alert even if the import itself never ran
+crons.daily(
+  "check-open-prices",
+  { hourUTC: 6, minuteUTC: 40 },
+  internal.openPrices.checkImport,
+  {}
+);
+
 // UK shelf prices from Open Prices (ODbL)
 crons.daily(
   "import-open-prices",
