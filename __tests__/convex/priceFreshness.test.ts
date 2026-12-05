@@ -39,21 +39,22 @@ describe("where a shown price was seen", () => {
     const tesco = row({ storeId: "tesco" });
     const here = row({ date: NOW - 9 * DAY });
     const own = row({ source: "own", date: NOW - 30 * DAY });
-    expect(findSighting(shown, [tesco, here, own])?.source).toBe("own");
-    expect(findSighting(shown, [tesco, here])?.storeId).toBe("aldi");
+    expect(findSighting(shown, [tesco, here, own], NOW)?.source).toBe("own");
+    expect(findSighting(shown, [tesco, here], NOW)?.storeId).toBe("aldi");
   });
 
   it("finds nothing for another price or pack", () => {
-    expect(findSighting(shown, [row({ price: 1.01 }), row({ size: "600g" }), row({ size: undefined })])).toBeUndefined();
+    expect(findSighting(shown, [row({ price: 1.01 }), row({ size: "600g" }), row({ size: undefined }), row({ date: NOW - 400 * DAY })], NOW)).toBeUndefined();
+    expect(findSighting({ price: 1 }, [row()], NOW)).toBeUndefined();
   });
 
-  it("says where and when, and calls only an unseen AI price an estimate", () => {
+  it("says where and when, and never gives an estimate a source", () => {
     const seen = { source: "open" as const, date: NOW - 3 * DAY, storeName: "Tesco" };
-    expect(priceOriginLabel({ priceSource: "ai" }, seen, NOW)).toBe("Open Prices at Tesco, 3 days ago");
-    expect(priceOriginLabel({ priceSource: "ai" }, null, NOW)).toBe("Estimate");
+    expect(priceOriginLabel({ priceSource: "crowdsourced" }, seen, NOW)).toBe("Open Prices at Tesco, 3 days ago");
+    expect(priceOriginLabel({ priceSource: "ai" }, seen, NOW)).toBe("Estimate");
     expect(priceOriginLabel({ priceSource: "crowdsourced" }, null, NOW)).toBeNull();
-    expect(priceOriginLabel({ priceSource: "ai" }, undefined, NOW)).toBeNull();
-    expect(priceOriginLabel({ priceOverride: true }, undefined, NOW)).toBe("Your price");
+    expect(priceOriginLabel({ priceSource: "personal" }, undefined, NOW)).toBeNull();
+    expect(priceOriginLabel({ priceOverride: true }, undefined, NOW)).toBe("Typed price");
   });
 });
 
@@ -80,6 +81,7 @@ describe("the import alert", () => {
   it.each([
     ["it fails", Date.now(), { error: "503" }],
     ["nothing is returned", Date.now(), { read: 0 }],
+    ["nothing returned is usable", Date.now(), { read: 100, usable: 0 }],
     ["nothing new has come for days", Date.now() - 9 * DAY, { read: 100 }],
   ])("is raised when %s", async (_case, newest, args) => {
     const fake = ctx(newest);

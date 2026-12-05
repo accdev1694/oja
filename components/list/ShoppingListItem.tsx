@@ -284,7 +284,7 @@ export const ShoppingListItem = memo(function ShoppingListItem({
                   </View>
 
                   {!item.isChecked && !item.actualPrice && (
-                    <PriceOrigin itemId={item._id} priceSource={item.priceSource} priceOverride={item.priceOverride} />
+                    <PriceOrigin itemId={item._id} priceSource={item.priceSource} priceOverride={item.priceOverride} name={item.name} size={item.size} price={item.estimatedPrice} />
                   )}
 
                   {/* Line 2: Price info + Comment button */}

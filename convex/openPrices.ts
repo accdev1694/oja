@@ -97,11 +97,12 @@ export const prune = internalMutation({
 
 /** Raises an admin alert when the import fails, returns nothing or stops finding new prices. */
 export const checkImport = internalMutation({
-  args: { error: v.optional(v.string()), read: v.optional(v.number()) },
+  args: { error: v.optional(v.string()), read: v.optional(v.number()), usable: v.optional(v.number()) },
   handler: async (ctx, args) => {
     let message: string | undefined;
     if (args.error) message = `Open Prices import failed: ${args.error}`;
     else if (args.read === 0) message = "Open Prices returned no prices";
+    else if (args.read && args.usable === 0) message = `None of ${args.read} Open Prices records could be used`;
     else {
       const newest = await ctx.db.query("openPrices").order("desc").first();
       if (!newest || Date.now() - newest._creationTime > QUIET_DAYS * 86_400_000) message = `Open Prices has brought nothing new for ${QUIET_DAYS} days`;
@@ -123,9 +124,9 @@ export const importUk = internalAction({
     let read = 0;
     let usable = 0;
     let added = 0;
-    // First, so a failing import cannot leave the table growing
-    await ctx.runMutation(internal.openPrices.prune, {});
     try {
+      // First, so a failing import cannot leave the table growing
+      await ctx.runMutation(internal.openPrices.prune, {});
       for (let page = 1; page <= pages; page++) {
         const response = await fetch(`${SOURCE}?currency=GBP&order_by=-created&size=${PAGE}&page=${page}`, { headers: { "User-Agent": "grocery-price-import" } });
         if (!response.ok) throw new Error(`Open Prices answered ${response.status} on page ${page}`);
@@ -141,7 +142,7 @@ export const importUk = internalAction({
       await ctx.runMutation(internal.openPrices.checkImport, { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
-    await ctx.runMutation(internal.openPrices.checkImport, { read });
+    await ctx.runMutation(internal.openPrices.checkImport, { read, usable });
     return { read, usable, added };
   },
 });

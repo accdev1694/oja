@@ -18,18 +18,25 @@ export interface Origin {
 
 const SOURCES = { own: "Your receipt", shared: "Shopper's receipt", open: "Open Prices" };
 
-/**
- * The line under a price. A price with no matching sighting is only called an
- * estimate when it was one; otherwise nothing is claimed about it.
- */
+interface Priced {
+  priceSource?: string;
+  priceOverride?: boolean;
+}
+
+const typed = (item: Priced) => item.priceOverride || item.priceSource === "manual";
+
+/** Typed prices and estimates say what they are; only the rest need looking up. */
+export const needsSighting = (item: Priced) => !typed(item) && item.priceSource !== "ai";
+
+/** The line under a price. Where nothing matching was seen, nothing is claimed. */
 export function priceOriginLabel(
-  item: { priceSource?: string; priceOverride?: boolean },
+  item: Priced,
   seen: Origin | null | undefined,
   now = Date.now()
 ): string | null {
-  if (item.priceOverride || item.priceSource === "manual") return "Your price";
-  if (seen === undefined) return null;
-  if (seen === null) return item.priceSource === "ai" ? "Estimate" : null;
+  if (typed(item)) return "Typed price";
+  if (item.priceSource === "ai") return "Estimate";
+  if (!seen) return null;
   const where = seen.storeName ? ` at ${seen.storeName}` : "";
   return `${SOURCES[seen.source]}${where}, ${priceAge(seen.date, now)}`;
 }

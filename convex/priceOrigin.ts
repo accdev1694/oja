@@ -21,8 +21,9 @@ export const forItem = query({
 
     const list = await ctx.db.get(item.listId);
     const storeId = list?.storeName ? (normalizeStoreName(list.storeName) ?? undefined) : undefined;
-    const rows = await gatherEvidence(ctx, user, { name: item.name });
-    const seen = findSighting({ price: item.estimatedPrice, size: sizeLabel(item.size, item.unit), storeId }, rows);
+    const size = sizeLabel(item.size, item.unit);
+    const rows = await gatherEvidence(ctx, user, { name: item.name, size });
+    const seen = findSighting({ price: item.estimatedPrice, size, storeId }, rows);
     if (!seen) return null;
     return { source: seen.source, date: seen.date, storeName: seen.storeId ? getStoreInfoSafe(seen.storeId)?.displayName : undefined };
   },
