@@ -74,7 +74,9 @@ export const create = mutation({
     const rateLimit = await ctx.runMutation(api.aiUsage.checkRateLimit, { feature: "pantry_items" });
     if (!rateLimit.allowed) throw new Error("Rate limit exceeded");
 
-    const existing = await findExistingPantryItem(ctx, user._id, args.name, args.size);
+    const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size, args.unit);
+    // Matched on the cleaned size, so a junk one like "per item" still finds the item
+    const existing = await findExistingPantryItem(ctx, user._id, args.name, args.size ? cleaned.size : undefined);
     if (existing) return existing._id;
 
     const access = await canAddPantryItem(ctx, user._id);
@@ -82,7 +84,6 @@ export const create = mutation({
 
     await enforceActiveCap(ctx, user._id);
 
-    const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size, args.unit);
     const normalizedCat = normalizeCategory(resolveCategory(cleaned.name, args.category) ?? args.category);
     const itemId = await ctx.db.insert("pantryItems", {
       userId: user._id,

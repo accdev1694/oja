@@ -13,11 +13,20 @@ import { pricePrompt } from "./pricePrompt";
 import { boundedGuess, isFirm } from "../lib/priceAnchors";
 import { priceEvidence, Priced } from "../priceEvidence";
 import { toGroceryTitleCase } from "../lib/titleCase";
+import { cleanItemForStorage } from "../lib/itemNameParser";
 import { normalizeCategory } from "../lib/categoryNormalizer";
 import { chunk, parseJsonArray, runJsonBatches, trackBatchUsage } from "./batches";
 import { isSameSize, sizeLabel } from "../lib/sameSize";
 
 const VARIANT_BATCH_SIZE = 10;
+
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
+
+/** A size and unit fit to save, or neither: the AI's JSON may hold null or junk. */
+function pack(name: string, size: unknown, unit: unknown) {
+  const cleaned = cleanItemForStorage(name, text(size), text(unit));
+  return { defaultSize: cleaned.size, defaultUnit: cleaned.unit };
+}
 
 interface ParsedVariant {
   baseItem: string;
@@ -132,8 +141,7 @@ export const estimateItemPrice = action({
           estimatedPrice: anchor.price,
           category: normalizeCategory("Other"),
           hasVariants: false,
-          defaultSize: size ?? anchor.size,
-          defaultUnit: size ? args.unit : undefined,
+          ...pack(args.itemName, size ?? anchor.size, size ? args.unit : undefined),
         }
       : null;
 
@@ -191,8 +199,8 @@ export const estimateItemPrice = action({
           itemName: toGroceryTitleCase(result.name || args.itemName),
           unitPrice: price,
           userId: user._id,
-          size: priced ?? (result.defaultSize || args.size),
-          unit: priced ? pricedUnit : result.defaultUnit || args.unit,
+          size: priced ?? text(result.defaultSize) ?? args.size,
+          unit: priced ? pricedUnit : (text(result.defaultUnit) ?? args.unit),
           storeId: known.storeId,
           confidence: anchor ? anchor.confidence : undefined,
         });
@@ -216,8 +224,7 @@ export const estimateItemPrice = action({
         estimatedPrice: price ?? undefined,
         category: normalizeCategory(result.category),
         hasVariants: result.hasVariants,
-        defaultSize: priced ?? result.defaultSize,
-        defaultUnit: priced ? pricedUnit : result.defaultUnit,
+        ...pack(args.itemName, priced ?? result.defaultSize, priced ? pricedUnit : result.defaultUnit),
       };
     } catch (error) {
       console.error("estimateItemPrice failed:", error);

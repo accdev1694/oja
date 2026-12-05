@@ -11,7 +11,7 @@ jest.mock("../../convex/_generated/server", () => ({
 }));
 jest.mock("../../convex/_generated/api", () => ({
   api: { users: {}, aiUsage: {}, ai: {} },
-  internal: {},
+  internal: { priceEvidence: {} },
 }));
 jest.mock("../../convex/ai/shared", () => ({}));
 
@@ -69,6 +69,24 @@ describe("estimateItemPrice", () => {
     const handler = estimateItemPrice as unknown as (c: unknown, a: unknown) => Promise<unknown>;
     await expect(handler(ctx, { itemName: "milk" })).resolves.toBeNull();
     expect(ctx.runMutation).not.toHaveBeenCalled();
+  });
+
+  const throttled = (size: string) => ({
+    auth: { getUserIdentity: async () => ({ subject: "c1" }) },
+    runQuery: jest.fn()
+      .mockResolvedValueOnce({ _id: "u1" })
+      .mockResolvedValueOnce({ lines: [], anchor: { price: 1.15, firm: true, size, basis: "same_size" } }),
+    runMutation: jest.fn().mockResolvedValue({ allowed: false }),
+  });
+
+  it.each([
+    ["500g", "500g", "g"],
+    ["per item", undefined, undefined],
+  ])("returns a receipt price's %s pack ready to save", async (size, defaultSize, defaultUnit) => {
+    const handler = estimateItemPrice as unknown as (c: unknown, a: unknown) => Promise<Record<string, unknown>>;
+    const answer = await handler(throttled(size), { itemName: "milk" });
+    expect(answer).toMatchObject({ estimatedPrice: 1.15 });
+    expect([answer.defaultSize, answer.defaultUnit]).toEqual([defaultSize, defaultUnit]);
   });
 });
 
