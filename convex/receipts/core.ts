@@ -9,6 +9,7 @@ import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { enrichGlobalFromReceipt } from "../lib/globalEnrichment";
 import { awardScanPoints } from "./award";
+import { pricesCanBeShared } from "./trust";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
@@ -131,13 +132,15 @@ export const create = mutation({
       const isNewPhoto = await awardScanPoints(ctx, user._id, receiptId, photoHash, reading, cleanedItems);
       if (!isNewPhoto) return receiptId;
 
-      await enrichGlobalFromReceipt(ctx as MutationCtx, {
-        userId: user._id,
-        storeName: finalStoreName,
-        normalizedStoreId: args.storeName ? (normalizeStoreName(args.storeName) ?? undefined) : undefined,
-        purchaseDate: args.purchaseDate || now,
-        items: cleanedItems,
-      });
+      if (reading) {
+        await enrichGlobalFromReceipt(ctx as MutationCtx, {
+          userId: user._id,
+          storeName: finalStoreName,
+          normalizedStoreId: args.storeName ? (normalizeStoreName(args.storeName) ?? undefined) : undefined,
+          purchaseDate: args.purchaseDate || now,
+          items: cleanedItems,
+        });
+      }
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId, storeName: finalStoreName });
     }
@@ -216,7 +219,7 @@ export const update = mutation({
       const finalPurchaseDate = (updates.purchaseDate as number) || receipt.purchaseDate;
       const finalItems = (updates.items as typeof receipt.items) || receipt.items;
 
-      if (finalItems && finalItems.length > 0) {
+      if (finalItems && finalItems.length > 0 && pricesCanBeShared(receipt)) {
         await enrichGlobalFromReceipt(ctx as MutationCtx, {
           userId: user._id,
           storeName: finalStoreName,

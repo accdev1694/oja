@@ -16,6 +16,7 @@ import { sanitizeReceiptHeader, sanitizeReceiptItems } from "../lib/receiptItems
 import { sanitizeReceiptDetails } from "../lib/receiptDetails";
 import { receiptPrompt } from "./receiptPrompt";
 import { duplicateRejection } from "../receipts/duplicates";
+import { retakeRejection } from "../receipts/retakes";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -171,8 +172,16 @@ export const parseReceipt = action({
         purchaseTime: details.purchaseTime,
       });
       // The installed app shows a rejection as its message and saves nothing
-      if (duplicate) {
-        return { ...header, items: [], imageQuality, imageHash, rejection: duplicate };
+      const refusal =
+        duplicate ??
+        (await retakeRejection(ctx, {
+          clerkId: identity.subject,
+          total: header.total,
+          receiptNumber: details.receiptNumber,
+          purchaseDate: header.purchaseDate,
+        }));
+      if (refusal) {
+        return { ...header, items: [], imageQuality, imageHash, rejection: refusal };
       }
       await ctx.runMutation(internal.receipts.readings.save, {
         clerkId: identity.subject,

@@ -94,6 +94,7 @@ export const internalDeleteUser = internalMutation({
     }
     await purgeByUser("pendingItemMatches", "by_user");
     await purgeByUser("receiptReadings", "by_user");
+    await purgeByUser("receiptRetakes", "by_user");
 
     // ── Content & messaging ──────────────────────────────────────────────────
     await purgeByUser("notifications", "by_user");
