@@ -9,7 +9,7 @@ import { isSameSize, sizeLabel } from "./sameSize";
 const RECENT = 300;
 
 // Receipt names often start with the printed size, which is compared on its own
-const SIZE_IN_NAME = /b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?|pk|pack)b/gi;
+const SIZE_IN_NAME = /\b\d+(\.\d+)?\s?(ml|cl|l|g|kg|oz|pt|pints?|pk|pack)\b/gi;
 
 const words = (text: string) =>
   [...new Set(text.replace(SIZE_IN_NAME, " ").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(normalizeItemName))].sort().join(" ");
