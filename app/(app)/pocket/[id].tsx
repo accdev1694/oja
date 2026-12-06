@@ -124,7 +124,7 @@ export default function PocketDetail() {
       <AddEntryModal visible={adding} pockets={choices} startPocket={pocketId} onClose={() => setAdding(false)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
       <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
       <PocketEditModal pocket={editing} onClose={() => setEditing(null)} />
-      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} onClose={() => setCovering(null)} />
+      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} canUseAccount={overview.balancePence !== undefined} onClose={() => setCovering(null)} />
     </GlassScreen>
   );
 }

@@ -173,11 +173,11 @@ export const moveCap = mutation({
     } else {
       // From the account: only what is free after savings and what other pockets still hold
       const balance = await balanceOf(ctx, profile);
-      if (balance !== undefined) {
-        const free = balance - (await savingsOf(ctx, user._id, closes));
-        const held = cards.filter((c) => !c.uncapped && !c.archived).reduce((sum, c) => sum + Math.max(0, c.leftPence), 0);
-        if (pence > free - held) throw new Error("Your account does not have that much free after your pockets");
-      }
+      // Without a balance there is nothing to check the money against, so none can be created
+      if (balance === undefined) throw new Error("Add what you have in your account first, in Money settings");
+      const free = balance - (await savingsOf(ctx, user._id, closes));
+      const held = cards.filter((c) => !c.uncapped && !c.archived).reduce((sum, c) => sum + Math.max(0, c.leftPence), 0);
+      if (pence > free - held) throw new Error("Your account does not have that much free after your pockets");
     }
     await ctx.db.insert("pocketMoves", {
       userId: user._id,

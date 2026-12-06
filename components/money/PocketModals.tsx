@@ -99,8 +99,8 @@ export function PocketEditModal({ pocket, onClose }: { pocket: Editable | null; 
 }
 
 /** Asks where the extra money for an overspent pocket should come from. */
-export function CoverModal({ target, overPence, pockets, onClose }: {
-  target: Choice | null; overPence?: number; pockets: Choice[]; onClose: () => void;
+export function CoverModal({ target, overPence, pockets, canUseAccount, onClose }: {
+  target: Choice | null; overPence?: number; pockets: Choice[]; canUseAccount: boolean; onClose: () => void;
 }) {
   const moveCap = useMutation(api.money.setup.moveCap);
   const { saving, run, alert } = useSave(onClose);
@@ -133,12 +133,12 @@ export function CoverModal({ target, overPence, pockets, onClose }: {
       <Field label="Amount (£)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
       <ScrollView style={styles.short}>
         <View style={styles.chips}>
-          <Chip label="From my account" iconName="bank-outline" selected={from === "account"} onPress={() => setFrom("account")} />
+          {canUseAccount ? <Chip label="From my account" iconName="bank-outline" selected={from === "account"} onPress={() => setFrom("account")} /> : null}
           {sources.map((p) => (
             <Chip key={p.pocketId} label={`${p.name} · ${formatPence(p.leftPence)}`} iconName={p.icon} color={p.color} selected={from === p.pocketId} onPress={() => setFrom(p.pocketId)} />
           ))}
         </View>
-        {sources.length === 0 ? <Text style={styles.hint}>No other pocket has money left this period.</Text> : null}
+        {sources.length === 0 ? <Text style={styles.hint}>No other pocket has money left this period.{canUseAccount ? "" : " Add your account balance in Money settings to cover from your account."}</Text> : null}
       </ScrollView>
       <Actions onClose={onClose} onSave={save} saving={saving} />
     </GlassModal>

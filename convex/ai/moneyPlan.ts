@@ -3,16 +3,20 @@ import { api } from "../_generated/api";
 import { action } from "../_generated/server";
 import { GUIDANCE_NOTE, TIPS } from "../lib/money/advice";
 import { formatPence } from "../lib/money/pence";
-import { enforceGeminiQuota, GeminiQuotaExhaustedError, smartGenerateInstrumented } from "./shared";
+import { enforceGeminiQuota, GeminiQuotaExhaustedError, geminiGenerateInstrumented } from "./shared";
 
 const FEATURE = "money_plan";
 /** Anything that sounds like a product, an investment or a named person is not allowed through */
-const OFF_LIMITS = /\b(invest\w*|ISAs?|stocks?|shares|crypto\w*|bitcoin|pensions?|remortgag\w+|fund managers?|buy now|guarantee\w*)\b/i;
+const OFF_LIMITS = new RegExp(
+  "\\b(invest\\w*|ISAs?|stocks?|shares|crypto\\w*|bitcoin|pensions?|remortgag\\w+|fund managers?|buy now|guarantee\\w*|loans?|credit cards?|insurance|bonds?|savings accounts?|consolidat\\w+|balance transfers?|overdrafts?|" +
+  "martin lewis|dave ramsey|suze orman|warren buffett|robert kiyosaki|ramit sethi|tony robbins|money saving expert)\\b",
+  "i"
+);
 const LONGEST = 900;
 
 /**
  * A short, plain explanation of the user's plan, from a free Gemini model.
- * Only counts and amounts are sent, never names or contact details. Whenever the
+ * Only counts and amounts are sent: no names, free text or contact details. Whenever the
  * AI is unavailable, over its free quota or says something off-limits, the
  * rules-based summary is returned instead, so this never costs money or fails.
  */
@@ -36,7 +40,7 @@ export const explainPlan = action({
     const facts = [
       `Household: ${h.adults} adult(s), ${h.children} child(ren).`,
       `Monthly take-home pay: ${formatPence(h.takeHomePence)}. Housing (${h.housingKind}): ${formatPence(h.housingPence)}.`,
-      `Other regular bills: ${h.bills.map((b) => `${b.name} ${formatPence(b.pence)}`).join(", ") || "none"}.`,
+      `Other regular bills: ${h.bills.length} in total, ${formatPence(h.bills.reduce((sum, b) => sum + b.pence, 0))} a month.`,
       `Suggested monthly pockets: ${plan.pockets.map((p) => `${p.name} ${formatPence(p.capPence)}`).join(", ")}.`,
       `Set aside for savings first: ${formatPence(plan.savingsPence)}. Shortfall: ${formatPence(plan.shortfallPence)}.`,
     ].join("\n");
@@ -56,7 +60,8 @@ Rules:
 - Finish with this exact sentence: ${GUIDANCE_NOTE}`;
 
     try {
-      const { result, metrics } = await smartGenerateInstrumented(prompt, "explainMoneyPlan", { maxTokens: 400, temperature: 0.4 });
+      // Gemini only: this feature must never be able to reach a paid provider
+      const { result, metrics } = await geminiGenerateInstrumented(prompt, { maxTokens: 400, temperature: 0.4 });
       await ctx.runMutation(api.aiUsage.trackAICall, {
         feature: FEATURE, provider: metrics.provider, inputTokens: metrics.inputTokens, outputTokens: metrics.outputTokens,
         estimatedCostUsd: metrics.estimatedCostUsd, isVision: false, isFallback: metrics.isFallback,

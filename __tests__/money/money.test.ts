@@ -299,3 +299,13 @@ describe("household planner", () => {
     expect(text).not.toMatch(/\b(invest|ISA|pension)\b/i);
   });
 });
+
+describe("weekly budgets: periods that start mid-week", () => {
+  it("counts the weeks from the Monday of the first week", () => {
+    // 2026-08-01 is a Saturday: the 31-day period spans six Monday-to-Sunday weeks
+    const period = { start: "2026-08-01", end: "2026-08-31" };
+    const first = weekly([], "g", 60000, period, "2026-08-01")!;
+    expect(first.allowancePence).toBe(Math.floor(60000 / 6));
+    expect(first.end).toBe("2026-08-02");
+  });
+});

@@ -79,7 +79,7 @@ export default function PlanScreen() {
   }
 
   const confirmApply = () =>
-    alert("Use this plan?", "Your pocket caps change to these figures. Your spending history is not touched.", [
+    alert("Use this plan?", "The caps of the pockets in this plan change to these figures. Any other pockets and your spending history are not touched.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Apply",
@@ -95,13 +95,13 @@ export default function PlanScreen() {
       },
     ]);
 
-  const counter = (label: string, value: number, set: (n: number) => void, least: number) => (
+  const counter = (label: string, value: number, set: (n: number) => void, least: number, most: number) => (
     <View style={styles.counter}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.chips}>
         <Chip label="−" selected={false} onPress={() => set(Math.max(least, value - 1))} />
         <Text style={styles.count}>{value}</Text>
-        <Chip label="+" selected={false} onPress={() => set(Math.min(12, value + 1))} />
+        <Chip label="+" selected={false} onPress={() => set(Math.min(most, value + 1))} />
       </View>
     </View>
   );
@@ -112,8 +112,8 @@ export default function PlanScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <GlassCard>
           <View style={styles.counters}>
-            {counter("Adults", adults, setAdults, 1)}
-            {counter("Children", children, setChildren, 0)}
+            {counter("Adults", adults, setAdults, 1, 6)}
+            {counter("Children", children, setChildren, 0, 12)}
           </View>
           <Field label="Monthly take-home pay (£)" value={income} onChangeText={setIncome} keyboardType="decimal-pad" placeholder="e.g. 2400" />
           <Text style={styles.label}>Where you live</Text>

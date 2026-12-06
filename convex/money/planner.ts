@@ -6,10 +6,12 @@ import { mutation, query, QueryCtx } from "../_generated/server";
 import { getCurrentUser, requireCurrentUser } from "../lib/auth";
 import { POCKET_TEMPLATES } from "../lib/money/categorize";
 import { MAX_PENCE } from "../lib/money/pence";
+import { ukDay } from "../lib/money/period";
 import { describePlan, Household, planHousehold, shareIncome } from "../lib/money/planner";
 import { pocketsOf, requireMoney } from "./helpers";
 
 const MOST_BILLS = 20;
+const MOST_POCKETS = 40;
 
 const householdArgs = {
   adults: v.number(),
@@ -95,7 +97,7 @@ export const applyPlan = mutation({
     const now = Date.now();
     let changed = 0;
     for (const wanted of made.pockets) {
-      const live = pockets.find((p) => !p.archivedDay && p.templateKey === wanted.templateKey);
+      const live = pockets.find((p) => !p.archivedDay && (p.templateKey === wanted.templateKey || p.name.toLowerCase() === wanted.name.toLowerCase()));
       if (live) {
         if (live.capPence !== wanted.capPence) {
           await ctx.db.patch(live._id, { capPence: wanted.capPence });
@@ -105,19 +107,23 @@ export const applyPlan = mutation({
       }
       const template = POCKET_TEMPLATES.find((t) => t.key === wanted.templateKey);
       if (!template) continue;
+      if (pockets.filter((p) => !p.archivedDay).length >= MOST_POCKETS) throw new Error("That is as many pockets as can be kept");
       // A category belongs to one pocket only, so it leaves whoever held it
       for (const other of pockets) {
         if (other.archivedDay || !other.categories.some((c) => template.categories.includes(c))) continue;
         await ctx.db.patch(other._id, { categories: other.categories.filter((c) => !template.categories.includes(c)) });
         other.categories = other.categories.filter((c) => !template.categories.includes(c));
       }
-      const today = new Date(now).toISOString().slice(0, 10);
-      await ctx.db.insert("pockets", {
+      const today = ukDay(now);
+      const row = {
         userId: user._id, name: template.name, icon: template.icon, color: template.color, templateKey: template.key,
-        categories: template.categories, capPence: wanted.capPence, leftover: template.key === "bills" ? "none" : "save",
+        categories: template.categories, capPence: wanted.capPence, leftover: template.key === "bills" ? ("none" as const) : ("save" as const),
         sortOrder: pockets.length ? pockets[pockets.length - 1].sortOrder + 1 : 0,
         fromDay: today > profile.startDay ? today : profile.startDay, createdAt: now,
-      });
+      };
+      const _id = await ctx.db.insert("pockets", row);
+      const created = await ctx.db.get(_id);
+      if (created) pockets.push(created);
       changed++;
     }
     return { changed };

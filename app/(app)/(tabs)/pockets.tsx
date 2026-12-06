@@ -153,7 +153,7 @@ export default function PocketsScreen() {
 
       <AddEntryModal visible={adding} pockets={choices} onClose={() => setAdding(false)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
       <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
-      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} onClose={() => setCovering(null)} />
+      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} canUseAccount={overview.balancePence !== undefined} onClose={() => setCovering(null)} />
       <PocketEditModal pocket={editing} onClose={() => setEditing(null)} />
       <MoneySettingsModal
         visible={settings}

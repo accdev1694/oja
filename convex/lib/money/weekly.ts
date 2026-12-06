@@ -47,7 +47,8 @@ export function weekly(
   const start = monday > first ? monday : first;
   const end = addDays(monday, WEEK - 1) < period.end ? addDays(monday, WEEK - 1) : period.end;
   const before = start > period.start ? spentIn(spends, pocketId, period.start, addDays(start, -1)) : 0;
-  const weeksToGo = Math.max(1, Math.ceil(daysBetween(start, period.end) / WEEK));
+  // Whole Monday-to-Sunday weeks, counting from the Monday of the first week
+  const weeksToGo = Math.max(1, Math.ceil(daysBetween(mondayOf(start), period.end) / WEEK));
   const allowancePence = Math.max(0, Math.floor((limitPence - before) / weeksToGo));
   const spentPence = spentIn(spends, pocketId, start, end);
   return { start, end, allowancePence, spentPence, leftPence: allowancePence - spentPence };
