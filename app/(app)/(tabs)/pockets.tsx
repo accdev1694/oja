@@ -134,6 +134,7 @@ export default function PocketsScreen() {
         ))}
         <View style={styles.actions}>
           <TextButton label="New pocket" iconName="plus" onPress={() => setEditing(NEW_POCKET)} />
+          <TextButton label="Plan with my family" iconName="account-group-outline" onPress={() => router.push("/money/plan" as never)} />
           <TextButton label="Money settings" iconName="cog-outline" onPress={() => setSettings(true)} />
         </View>
 

@@ -247,3 +247,55 @@ describe("insights and guidance", () => {
     expect(`${tipFor("2026-12-11").body}${tipFor("2026-12-12").body}`).not.toMatch(/\b(buy|invest in|ISA|fund|shares)\b/i);
   });
 });
+
+import { planHousehold, shareIncome, describePlan, Household } from "../../convex/lib/money/planner";
+
+describe("household planner", () => {
+  const family: Household = { adults: 2, children: 2, housingKind: "mortgage", housingPence: 95_000, takeHomePence: 380_000, bills: [{ name: "Council tax", pence: 16_000 }, { name: "Energy", pence: 15_000 }] };
+  const total = (p: ReturnType<typeof planHousehold>) => p.pockets.reduce((s, k) => s + k.capPence, 0) + p.savingsPence;
+
+  it("gives every pound of take-home pay a job", () => {
+    const plan = planHousehold(family);
+    expect(plan.shortfallPence).toBe(0);
+    expect(total(plan)).toBe(family.takeHomePence);
+    expect(plan.savingsPence).toBe(Math.floor(family.takeHomePence * 0.2));
+  });
+
+  it("puts housing and bills in one pocket and adds children only when there are some", () => {
+    const plan = planHousehold(family);
+    expect(plan.pockets.find((p) => p.templateKey === "bills")!.capPence).toBe(95_000 + 16_000 + 15_000);
+    expect(plan.pockets.some((p) => p.templateKey === "children")).toBe(true);
+    expect(planHousehold({ ...family, children: 0 }).pockets.some((p) => p.templateKey === "children")).toBe(false);
+  });
+
+  it("scales groceries with the household", () => {
+    const g = (h: Household) => planHousehold(h).pockets.find((p) => p.templateKey === "groceries")!.capPence;
+    expect(g(family)).toBeGreaterThan(g({ ...family, adults: 1, children: 0 }));
+  });
+
+  it("says so when bills eat the pay, and never invents money", () => {
+    const plan = planHousehold({ ...family, takeHomePence: 100_000 });
+    expect(plan.savingsPence).toBe(0);
+    expect(plan.shortfallPence).toBeGreaterThan(0);
+    expect(plan.notes.join(" ")).toContain("MoneyHelper");
+  });
+
+  it("trims the basics, and sets nothing aside, when only a little is left after bills", () => {
+    const plan = planHousehold({ ...family, takeHomePence: 200_000 });
+    expect(plan.savingsPence).toBe(0);
+    expect(total(plan)).toBe(200_000);
+  });
+
+  it("shares a payment with savings first and exactly", () => {
+    const plan = planHousehold(family);
+    const share = shareIncome(123_457, plan);
+    expect(share.savingsPence + share.shares.reduce((s, k) => s + k.pence, 0)).toBe(123_457);
+    expect(share.savingsPence).toBeGreaterThan(0);
+  });
+
+  it("describes the plan with the guidance note and no product advice", () => {
+    const text = describePlan(planHousehold(family));
+    expect(text).toContain(GUIDANCE_NOTE);
+    expect(text).not.toMatch(/\b(invest|ISA|pension)\b/i);
+  });
+});

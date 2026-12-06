@@ -23,6 +23,18 @@ export const moneyTables = {
     createdAt: v.number(),
   }).index("by_user", ["userId"]),
 
+  /** What the user tells the planner about their household. Removed with the account. */
+  moneyHouseholds: defineTable({
+    userId: v.id("users"),
+    adults: v.number(),
+    children: v.number(),
+    housingKind: v.union(v.literal("mortgage"), v.literal("rent"), v.literal("none")),
+    housingPence: v.number(),
+    takeHomePence: v.number(),
+    bills: v.array(v.object({ name: v.string(), pence: v.number() })),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   pockets: defineTable({
     userId: v.id("users"),
     name: v.string(),

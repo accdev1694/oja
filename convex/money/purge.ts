@@ -11,6 +11,7 @@ export async function purgeMoney(ctx: MutationCtx, userId: Id<"users">) {
     ...(await ctx.db.query("periodCloses").withIndex("by_user", (q) => q.eq("userId", userId)).collect()),
     ...(await ctx.db.query("savingsMoves").withIndex("by_user", (q) => q.eq("userId", userId)).collect()),
     ...(await ctx.db.query("pockets").withIndex("by_user", (q) => q.eq("userId", userId)).collect()),
+    ...(await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", userId)).collect()),
     ...(await ctx.db.query("moneyProfiles").withIndex("by_user", (q) => q.eq("userId", userId)).collect()),
   ];
   for (const row of rows) await ctx.db.delete(row._id);

@@ -256,6 +256,7 @@ export default function AppLayout() {
         <Stack.Screen name="pocket/[id]" />
         <Stack.Screen name="money/savings" />
         <Stack.Screen name="money/import" />
+        <Stack.Screen name="money/plan" />
         <Stack.Screen
           name="pantry-pick"
           options={{ presentation: "modal" }}

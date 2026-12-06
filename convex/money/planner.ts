@@ -1,0 +1,125 @@
+/** The household planner: facts in, suggested pockets and caps out. */
+
+import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import { mutation, query, QueryCtx } from "../_generated/server";
+import { getCurrentUser, requireCurrentUser } from "../lib/auth";
+import { POCKET_TEMPLATES } from "../lib/money/categorize";
+import { MAX_PENCE } from "../lib/money/pence";
+import { describePlan, Household, planHousehold, shareIncome } from "../lib/money/planner";
+import { pocketsOf, requireMoney } from "./helpers";
+
+const MOST_BILLS = 20;
+
+const householdArgs = {
+  adults: v.number(),
+  children: v.number(),
+  housingKind: v.union(v.literal("mortgage"), v.literal("rent"), v.literal("none")),
+  housingPence: v.number(),
+  takeHomePence: v.number(),
+  bills: v.array(v.object({ name: v.string(), pence: v.number() })),
+};
+
+const money = (pence: number, allowZero: boolean) => {
+  if (!Number.isInteger(pence) || pence < (allowZero ? 0 : 1) || pence > MAX_PENCE) throw new Error("Enter a valid amount");
+  return pence;
+};
+
+const count = (value: number, least: number, most: number) => {
+  if (!Number.isInteger(value) || value < least || value > most) throw new Error("Enter a valid number of people");
+  return value;
+};
+
+const asHousehold = (row: Doc<"moneyHouseholds">): Household => ({
+  adults: row.adults, children: row.children, housingKind: row.housingKind, housingPence: row.housingPence,
+  takeHomePence: row.takeHomePence, bills: row.bills,
+});
+
+async function savedHousehold(ctx: QueryCtx) {
+  const user = await getCurrentUser(ctx);
+  if (!user) return null;
+  return await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+}
+
+export const household = query({
+  args: {},
+  handler: async (ctx) => {
+    const row = await savedHousehold(ctx);
+    return row ? asHousehold(row) : null;
+  },
+});
+
+export const saveHousehold = mutation({
+  args: householdArgs,
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx);
+    if (args.bills.length > MOST_BILLS) throw new Error("That is more bills than can be kept");
+    const fields = {
+      adults: count(args.adults, 1, 6),
+      children: count(args.children, 0, 12),
+      housingKind: args.housingKind,
+      housingPence: args.housingKind === "none" ? 0 : money(args.housingPence, true),
+      takeHomePence: money(args.takeHomePence, false),
+      bills: args.bills
+        .map((b) => ({ name: b.name.trim().replace(/\s+/g, " ").slice(0, 40), pence: money(b.pence, true) }))
+        .filter((b) => b.name && b.pence > 0),
+      updatedAt: Date.now(),
+    };
+    const existing = await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+    if (existing) await ctx.db.patch(existing._id, fields);
+    else await ctx.db.insert("moneyHouseholds", { userId: user._id, ...fields });
+  },
+});
+
+/** The plan for the saved household, with a short summary and how an example payment would be shared. */
+export const plan = query({
+  args: { incomePence: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const row = await savedHousehold(ctx);
+    if (!row) return null;
+    const made = planHousehold(asHousehold(row));
+    const income = args.incomePence && args.incomePence > 0 && args.incomePence <= MAX_PENCE ? args.incomePence : row.takeHomePence;
+    return { household: asHousehold(row), plan: made, summary: describePlan(made), income: shareIncome(income, made), incomePence: income };
+  },
+});
+
+/** Sets the caps of the user's pockets to the plan's, creating any that are missing. */
+export const applyPlan = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const { user, profile } = await requireMoney(ctx);
+    const row = await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+    if (!row) throw new Error("Tell the planner about your household first");
+    const made = planHousehold(asHousehold(row));
+    const pockets = await pocketsOf(ctx, user._id);
+    const now = Date.now();
+    let changed = 0;
+    for (const wanted of made.pockets) {
+      const live = pockets.find((p) => !p.archivedDay && p.templateKey === wanted.templateKey);
+      if (live) {
+        if (live.capPence !== wanted.capPence) {
+          await ctx.db.patch(live._id, { capPence: wanted.capPence });
+          changed++;
+        }
+        continue;
+      }
+      const template = POCKET_TEMPLATES.find((t) => t.key === wanted.templateKey);
+      if (!template) continue;
+      // A category belongs to one pocket only, so it leaves whoever held it
+      for (const other of pockets) {
+        if (other.archivedDay || !other.categories.some((c) => template.categories.includes(c))) continue;
+        await ctx.db.patch(other._id, { categories: other.categories.filter((c) => !template.categories.includes(c)) });
+        other.categories = other.categories.filter((c) => !template.categories.includes(c));
+      }
+      const today = new Date(now).toISOString().slice(0, 10);
+      await ctx.db.insert("pockets", {
+        userId: user._id, name: template.name, icon: template.icon, color: template.color, templateKey: template.key,
+        categories: template.categories, capPence: wanted.capPence, leftover: template.key === "bills" ? "none" : "save",
+        sortOrder: pockets.length ? pockets[pockets.length - 1].sortOrder + 1 : 0,
+        fromDay: today > profile.startDay ? today : profile.startDay, createdAt: now,
+      });
+      changed++;
+    }
+    return { changed };
+  },
+});
