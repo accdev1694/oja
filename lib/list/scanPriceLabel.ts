@@ -15,12 +15,14 @@ interface Edited {
   brand: string;
   size: string;
   price: string;
+  /** The user has typed in the price box, even if they typed the same figure */
+  typed?: boolean;
 }
 
 export function editedPriceSource(read: Read, edited: Edited): ListPriceSource | undefined {
   const price = parseFloat(edited.price);
   if (isNaN(price)) return undefined;
-  if (price.toFixed(2) !== read.estimatedPrice?.toFixed(2)) return "manual";
+  if (edited.typed || price.toFixed(2) !== read.estimatedPrice?.toFixed(2)) return "manual";
   // A paid price belongs to the product as it was read
   const same =
     edited.name.trim() === read.name.trim() &&

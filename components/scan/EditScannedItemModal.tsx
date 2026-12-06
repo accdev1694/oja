@@ -47,6 +47,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("1");
   const [editPrice, setEditPrice] = useState("");
+  const [priceTyped, setPriceTyped] = useState(false);
   const [editSize, setEditSize] = useState("");
   const [editBrand, setEditBrand] = useState("");
 
@@ -56,6 +57,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
       setEditName(product.name);
       setEditQuantity(String(product.quantity || "1"));
       setEditPrice(product.estimatedPrice ? String(product.estimatedPrice.toFixed(2)) : "");
+      setPriceTyped(false);
       setEditSize(product.size || "");
       setEditBrand(product.brand || "");
     }
@@ -65,13 +67,14 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
     setEditName("");
     setEditQuantity("1");
     setEditPrice("");
+    setPriceTyped(false);
     setEditSize("");
     setEditBrand("");
     onClose();
   }
 
   const priceSource = product
-    ? editedPriceSource(product, { name: editName, brand: editBrand, size: editSize, price: editPrice })
+    ? editedPriceSource(product, { name: editName, brand: editBrand, size: editSize, price: editPrice, typed: priceTyped })
     : undefined;
   const priceLabel = scanPriceLabel(priceSource);
 
@@ -263,7 +266,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
             <TextInput
               style={styles.textInput}
               value={editPrice}
-              onChangeText={setEditPrice}
+              onChangeText={(value) => { setEditPrice(value); setPriceTyped(true); }}
               placeholder="0.00"
               placeholderTextColor={colors.text.tertiary}
               keyboardType="decimal-pad"

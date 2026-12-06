@@ -280,7 +280,7 @@ export function AddItemsModal({
         await addItemToList({
           name: product.name, quantity: 1, size: product.size || undefined, unit: product.unit || undefined,
           estimatedPrice: product.estimatedPrice != null && isFinite(product.estimatedPrice) ? product.estimatedPrice : undefined,
-          category: product.category, source: "manual",
+          category: product.category, source: "manual", priceSource: product.priceSource,
         });
         resetInputFields();
         if (product.size && product.category) {

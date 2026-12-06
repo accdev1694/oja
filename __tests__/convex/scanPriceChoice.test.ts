@@ -60,6 +60,10 @@ describe("the label under a scanned price", () => {
     expect(editedPriceSource(read, { ...shown, price: "3" })).toBe("manual");
   });
 
+  it("calls a retyped figure typed, so a later guess cannot replace it", () => {
+    expect(editedPriceSource({ ...read, priceSource: undefined }, { ...shown, typed: true })).toBe("manual");
+  });
+
   it.each([{ size: "300ml" }, { name: "Gel" }, { brand: "Glade" }])("stops claiming a receipt once the product is changed to %o", (change) => {
     expect(editedPriceSource(read, { ...shown, ...change })).toBe("ai");
   });
