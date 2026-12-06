@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
+import { dropReceiptSpend } from "../money/receipts";
 import { 
   requirePermission, 
   requirePermissionQuery 
@@ -162,6 +163,7 @@ export const deleteReceipt = mutation({
       await ctx.db.delete(h._id);
     }
 
+    await dropReceiptSpend(ctx, args.receiptId);
     await ctx.db.delete(args.receiptId);
     await ctx.db.insert("adminLogs", { 
       adminUserId: admin._id, 
@@ -190,6 +192,7 @@ export const bulkReceiptAction = mutation({
           .collect();
         for (const h of history) await ctx.db.delete(h._id);
         
+        await dropReceiptSpend(ctx, id);
         await ctx.db.delete(id);
         deletedCount++;
       } else {

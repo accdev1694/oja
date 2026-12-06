@@ -71,6 +71,13 @@ export const TAB_CONFIG: Record<string, TabConfig> = {
     iconFocused: "camera",
     color: colors.semantic.scan,
   },
+  pockets: {
+    name: "pockets",
+    title: "Pockets",
+    icon: "wallet-outline",
+    iconFocused: "wallet",
+    color: colors.semantic.pockets,
+  },
   profile: {
     name: "profile",
     title: "Profile",

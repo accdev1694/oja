@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
+import { PocketCheck } from "@/components/money/PocketCheck";
 import {
   View,
   Text,
@@ -221,6 +222,7 @@ export default function ListDetailScreen() {
   const handleOpenAddModal = useCallback(() => { setEditingItem(null); setShowAddModal(true); }, []);
 
   const listHeaderComponent = useMemo(() => (
+    <>
     <ListHeaderContent
       budget={list?.budget || 0} estimatedTotal={estimatedTotal} spent={spent} canEdit={canEdit}
       onBudgetPress={canEdit ? handleBudgetDialPress : undefined} storeName={list?.storeName}
@@ -229,7 +231,9 @@ export default function ListDetailScreen() {
       isRefreshingPrices={isRefreshingPrices} onRefreshPrices={handleRefreshPrices}
       onStoreDropdownChange={setStoreDropdownOpen}
     />
-  ), [list?.budget, list?.normalizedStoreId, list?.storeName, estimatedTotal, spent, canEdit,
+    <PocketCheck listId={id as Id<"shoppingLists">} />
+    </>
+  ), [id, list?.budget, list?.normalizedStoreId, list?.storeName, estimatedTotal, spent, canEdit,
     userFavorites, items?.length, isRefreshingPrices,
     handleBudgetDialPress, handleSelectStore, handleOpenAddModal, handleRefreshPrices]);
 

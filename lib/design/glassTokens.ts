@@ -88,6 +88,8 @@ export const colors = {
     listsGlow: "rgba(99, 102, 241, 0.15)",
     scan: "#F59E0B", // Amber
     scanGlow: "rgba(245, 158, 11, 0.15)",
+    pockets: "#38BDF8", // Sky
+    pocketsGlow: "rgba(56, 189, 248, 0.15)",
     profile: "#EC4899", // Pink
     profileGlow: "rgba(236, 72, 153, 0.15)",
     // Status colors (aliased from accent)

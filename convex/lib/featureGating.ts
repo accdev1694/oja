@@ -49,6 +49,12 @@ export const AI_LIMITS = {
     premium_monthly: 10,
     premium_annual: 10,
   },
+  // A plan explanation: rare, and the plan itself needs no AI
+  money_plan: {
+    free: 5,
+    premium_monthly: 20,
+    premium_annual: 20,
+  },
   tts: {
     free: 50,
     premium_monthly: 300,
