@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalAction } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
 import { normalizeEmailForTombstone } from "../lib/emailNormalizer";
+import { purgeMoney } from "../money/purge";
 
 /**
  * INTERNAL: Full data purge for a user.
@@ -100,6 +101,7 @@ export const internalDeleteUser = internalMutation({
     await purgeByUser("notifications", "by_user");
     await purgeByUser("nurtureMessages", "by_user");
     await purgeByUser("tipsDismissed", "by_user");
+    await purgeMoney(ctx, user._id);
     await purgeByUser("tutorialHints", "by_user");
     await purgeByUser("supportTickets", "by_user");
 

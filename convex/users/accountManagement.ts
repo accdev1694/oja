@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import { trackActivity } from "../lib/analytics";
 import { requireMfa } from "../lib/auth";
 import { requireAdmin } from "../admin/helpers";
+import { purgeMoney } from "../money/purge";
 
 /**
  * DEVELOPMENT ONLY: Reset a specific user for re-onboarding
@@ -34,6 +35,8 @@ export const resetUserByEmail = mutation({
     if (!user) {
       throw new Error(`User not found: ${args.email}`);
     }
+
+    await purgeMoney(ctx, user._id);
 
     // Delete all pantry items for this user
     const pantryItems = await ctx.db
@@ -237,6 +240,8 @@ export const resetMyAccount = mutation({
       await ctx.db.delete(ticket._id);
     }
     counts.supportTickets = supportTickets.length;
+
+    await purgeMoney(ctx, user._id);
 
     // Delete activity events
     const activityEvents = await ctx.db

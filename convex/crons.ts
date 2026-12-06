@@ -261,4 +261,12 @@ crons.daily(
   { maxPages: 30 }
 );
 
+// Ends budget periods and sweeps what was kept under cap into savings
+crons.daily(
+  "close-budget-periods",
+  { hourUTC: 4, minuteUTC: 20 },
+  internal.money.close.closeDueForAll,
+  {}
+);
+
 export default crons;

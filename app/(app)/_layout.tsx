@@ -50,6 +50,7 @@ function shouldShowTabBar(pathname: string): boolean {
 
 /** Map current pathname to which tab should be highlighted */
 function getActiveTab(pathname: string): string {
+  if (pathname.includes("/pocket") || pathname.includes("/money")) return "pockets";
   // Direct tab routes
   if (pathname === "/(app)/(tabs)" || pathname === "/(app)/(tabs)/index" || pathname === "/") return "index";
   if (pathname.includes("/(tabs)/stock") || pathname.includes("/stock")) return "stock";
@@ -146,10 +147,11 @@ const TAB_ROUTES: Record<string, string> = {
   stock: "/(app)/(tabs)/stock",
   index: "/(app)/(tabs)/",
   scan: "/(app)/(tabs)/scan",
+  pockets: "/(app)/(tabs)/pockets",
   profile: "/(app)/(tabs)/profile",
 };
 
-const TABS = ["index", "stock", "scan", "profile"] as const;
+const TABS = ["index", "stock", "scan", "pockets", "profile"] as const;
 
 const PersistentTabBar = React.memo(function PersistentTabBar() {
   const pathname = usePathname();
@@ -251,6 +253,9 @@ export default function AppLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background.primary } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="list/[id]" />
+        <Stack.Screen name="pocket/[id]" />
+        <Stack.Screen name="money/savings" />
+        <Stack.Screen name="money/import" />
         <Stack.Screen
           name="pantry-pick"
           options={{ presentation: "modal" }}

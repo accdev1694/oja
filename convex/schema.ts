@@ -10,6 +10,7 @@ import { receiptTables } from "./schema/receipts";
 import { contentTables } from "./schema/content";
 import { experimentTables } from "./schema/experiments";
 import { utilityTables } from "./schema/utils";
+import { moneyTables } from "./schema/money";
 
 /**
  * Oja Database Schema
@@ -28,4 +29,5 @@ export default defineSchema({
   ...contentTables,
   ...experimentTables,
   ...utilityTables,
+  ...moneyTables,
 });
