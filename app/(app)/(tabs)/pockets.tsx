@@ -7,8 +7,9 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { GlassButton, GlassCard, GlassScreen, SimpleHeader, colors, spacing, typography } from "@/components/ui/glass";
 import { AddEntryModal, Choice } from "@/components/money/AddEntryModal";
 import { EntryModal } from "@/components/money/EntryModal";
-import { MoneySettingsModal, NEW_POCKET, PocketEditModal } from "@/components/money/PocketModals";
+import { CoverModal, MoneySettingsModal, NEW_POCKET, PocketEditModal } from "@/components/money/PocketModals";
 import type { Editable } from "@/components/money/PocketModals";
+import { Insights } from "@/components/money/Insights";
 import { Setup } from "@/components/money/Setup";
 import { Bar, EntryRow, icon, Row, shortDay, TextButton } from "@/components/money/ui";
 import { api } from "@/convex/_generated/api";
@@ -25,6 +26,7 @@ export default function PocketsScreen() {
   const [editing, setEditing] = useState<Editable | null>(null);
   const [settings, setSettings] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
+  const [covering, setCovering] = useState<{ pocket: Choice; over: number } | null>(null);
 
   const header = <SimpleHeader title="Pockets" accentColor={colors.semantic.pockets} subtitle="Every pound has a place" />;
 
@@ -92,6 +94,16 @@ export default function PocketsScreen() {
           </Pressable>
         ) : null}
 
+        {choices.filter((c) => !c.uncapped && !c.archived && c.leftPence < 0).map((c) => (
+          <Pressable key={c.pocketId} onPress={() => setCovering({ pocket: c, over: -c.leftPence })} accessibilityRole="button">
+            <GlassCard>
+              <Text style={[styles.label, { color: colors.budget.exceeded }]}>
+                {c.name} is over by {formatPence(-c.leftPence)}. Tap to choose where to cover it from.
+              </Text>
+            </GlassCard>
+          </Pressable>
+        ))}
+
         <View style={styles.actions}>
           <GlassButton variant="primary" onPress={() => setAdding(true)} style={styles.flex}>Add spend</GlassButton>
           <GlassButton variant="secondary" onPress={() => router.push("/money/import" as never)} style={styles.flex}>Import statement</GlassButton>
@@ -109,6 +121,13 @@ export default function PocketsScreen() {
                 </Text>
               </View>
               {p.uncapped ? null : <Bar spent={p.spentPence} limit={p.limitPence} color={p.color} />}
+              {p.week ? (
+                <Text style={[styles.muted, p.week.leftPence < 0 && { color: colors.budget.exceeded }]}>
+                  {p.week.leftPence < 0
+                    ? `${formatPence(-p.week.leftPence)} over this week's ${formatPence(p.week.allowancePence)}`
+                    : `This week: ${formatPence(p.week.leftPence)} left of ${formatPence(p.week.allowancePence)}`}
+                </Text>
+              ) : null}
               {!p.uncapped && p.runsOutOn ? <Text style={styles.muted}>At this pace it runs out on {shortDay(p.runsOutOn)}.</Text> : null}
             </GlassCard>
           </Pressable>
@@ -117,6 +136,8 @@ export default function PocketsScreen() {
           <TextButton label="New pocket" iconName="plus" onPress={() => setEditing(NEW_POCKET)} />
           <TextButton label="Money settings" iconName="cog-outline" onPress={() => setSettings(true)} />
         </View>
+
+        <Insights today={today} />
 
         <Text style={styles.heading}>Recent</Text>
         <GlassCard>
@@ -129,8 +150,9 @@ export default function PocketsScreen() {
         <View style={styles.spacer} />
       </ScrollView>
 
-      <AddEntryModal visible={adding} pockets={choices} onClose={() => setAdding(false)} />
-      <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} />
+      <AddEntryModal visible={adding} pockets={choices} onClose={() => setAdding(false)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
+      <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
+      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} onClose={() => setCovering(null)} />
       <PocketEditModal pocket={editing} onClose={() => setEditing(null)} />
       <MoneySettingsModal
         visible={settings}

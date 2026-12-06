@@ -98,39 +98,47 @@ export function PocketEditModal({ pocket, onClose }: { pocket: Editable | null; 
   );
 }
 
-export function CoverModal({ target, pockets, onClose }: { target: Choice | null; pockets: Choice[]; onClose: () => void }) {
+/** Asks where the extra money for an overspent pocket should come from. */
+export function CoverModal({ target, overPence, pockets, onClose }: {
+  target: Choice | null; overPence?: number; pockets: Choice[]; onClose: () => void;
+}) {
   const moveCap = useMutation(api.money.setup.moveCap);
   const { saving, run, alert } = useSave(onClose);
-  const [from, setFrom] = useState<Id<"pockets"> | undefined>(undefined);
+  const [from, setFrom] = useState<Id<"pockets"> | "account" | undefined>(undefined);
   const [amount, setAmount] = useState("");
 
   useEffect(() => {
     setFrom(undefined);
-    setAmount(target && target.leftPence < 0 ? (-target.leftPence / 100).toFixed(2) : "");
+    const over = overPence ?? (target && target.leftPence < 0 ? -target.leftPence : 0);
+    setAmount(over > 0 ? (over / 100).toFixed(2) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when a different pocket is chosen
-  }, [target?.pocketId]);
+  }, [target?.pocketId, overPence]);
 
   const sources = pockets.filter((p) => p.pocketId !== target?.pocketId && !p.uncapped && !p.archived && p.leftPence > 0);
 
   function save() {
     const pence = parsePence(amount);
-    const source = sources.find((p) => p.pocketId === from);
-    if (!source || !pence || pence <= 0 || pence > source.leftPence) return alert("Check the move", "Choose a pocket with enough left in it.");
-    run(() => moveCap({ fromPocketId: source.pocketId, toPocketId: target!.pocketId, pence }));
+    if (!from || !pence || pence <= 0) return alert("Choose where it comes from", "Pick a pocket or your account, and an amount.");
+    if (from !== "account") {
+      const source = sources.find((p) => p.pocketId === from);
+      if (!source || pence > source.leftPence) return alert("Check the move", "Choose a pocket with enough left in it.");
+    }
+    run(() => moveCap({ fromPocketId: from === "account" ? undefined : from, toPocketId: target!.pocketId, pence }));
   }
 
   return (
     <GlassModal visible={target !== null} onClose={onClose} maxWidth={380} avoidKeyboard>
-      <Text style={styles.title}>Top up {target?.name}</Text>
-      <Text style={styles.hint}>This month only. Your caps stay as they are.</Text>
+      <Text style={styles.title}>{overPence ? `${target?.name} is over by ${formatPence(overPence)}` : `Top up ${target?.name}`}</Text>
+      <Text style={styles.hint}>Where should the extra come from? This period only. Your caps stay as they are.</Text>
       <Field label="Amount (£)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
       <ScrollView style={styles.short}>
         <View style={styles.chips}>
+          <Chip label="From my account" iconName="bank-outline" selected={from === "account"} onPress={() => setFrom("account")} />
           {sources.map((p) => (
             <Chip key={p.pocketId} label={`${p.name} · ${formatPence(p.leftPence)}`} iconName={p.icon} color={p.color} selected={from === p.pocketId} onPress={() => setFrom(p.pocketId)} />
           ))}
         </View>
-        {sources.length === 0 ? <Text style={styles.hint}>No other pocket has money left this month.</Text> : null}
+        {sources.length === 0 ? <Text style={styles.hint}>No other pocket has money left this period.</Text> : null}
       </ScrollView>
       <Actions onClose={onClose} onSave={save} saving={saving} />
     </GlassModal>

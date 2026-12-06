@@ -10,7 +10,7 @@ import { clampStartDay, periodOf, ukDay } from "../lib/money/period";
 import { leftoverValidator } from "../schema/money";
 import { recloseDay } from "./close";
 import { standing } from "./overview";
-import { closesOf, ownPocket, pocketsOf, profileOf, requireMoney, savingsOf, windowFor } from "./helpers";
+import { balanceOf, closesOf, ownPocket, pocketsOf, profileOf, requireMoney, savingsOf, windowFor } from "./helpers";
 
 const MOST_POCKETS = 40;
 
@@ -150,21 +150,35 @@ export const updateProfile = mutation({
   },
 });
 
-/** Covers one pocket from another for the present period only. */
+/**
+ * Covers one pocket for the present period only, from another pocket or, with
+ * no source, from the money in the account that is not already saved.
+ */
 export const moveCap = mutation({
-  args: { fromPocketId: v.id("pockets"), toPocketId: v.id("pockets"), pence: v.number() },
+  args: { fromPocketId: v.optional(v.id("pockets")), toPocketId: v.id("pockets"), pence: v.number() },
   handler: async (ctx, args) => {
     const { user, profile } = await requireMoney(ctx);
     if (args.fromPocketId === args.toPocketId) throw new Error("Choose two different pockets");
-    await ownPocket(ctx, user._id, args.fromPocketId);
+    if (args.fromPocketId) await ownPocket(ctx, user._id, args.fromPocketId);
     await ownPocket(ctx, user._id, args.toPocketId);
     const today = ukDay();
-    const { period } = windowFor(profile, await closesOf(ctx, user._id), today);
+    const closes = await closesOf(ctx, user._id);
+    const { period } = windowFor(profile, closes, today);
     const pence = assertAmount(args.pence);
-    // Only what is really left can be moved, so no money is created
     const { cards } = await standing(ctx, profile, today);
-    const source = cards.find((c) => c.pocketId === args.fromPocketId);
-    if (!source || source.uncapped || source.archived || pence > source.leftPence) throw new Error("That pocket does not have that much left");
+    if (args.fromPocketId) {
+      // Only what is really left can be moved, so no money is created
+      const source = cards.find((c) => c.pocketId === args.fromPocketId);
+      if (!source || source.uncapped || source.archived || pence > source.leftPence) throw new Error("That pocket does not have that much left");
+    } else {
+      // From the account: only what is free after savings and what other pockets still hold
+      const balance = await balanceOf(ctx, profile);
+      if (balance !== undefined) {
+        const free = balance - (await savingsOf(ctx, user._id, closes));
+        const held = cards.filter((c) => !c.uncapped && !c.archived).reduce((sum, c) => sum + Math.max(0, c.leftPence), 0);
+        if (pence > free - held) throw new Error("Your account does not have that much free after your pockets");
+      }
+    }
     await ctx.db.insert("pocketMoves", {
       userId: user._id,
       periodStart: period.start,

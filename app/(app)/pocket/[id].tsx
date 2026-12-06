@@ -25,7 +25,7 @@ export default function PocketDetail() {
   const { alert } = useGlassAlert();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Editable | null>(null);
-  const [covering, setCovering] = useState<Choice | null>(null);
+  const [covering, setCovering] = useState<{ pocket: Choice; over?: number } | null>(null);
   const [open, setOpen] = useState<Row | null>(null);
 
   if (detail === undefined || overview === undefined || !overview.ready) {
@@ -74,6 +74,12 @@ export default function PocketDetail() {
             <>
               <Bar spent={card.spentPence} limit={card.limitPence} color={card.color} />
               <Text style={styles.muted}>{formatPence(card.spentPence)} of {formatPence(card.limitPence)}</Text>
+              {card.week ? (
+                <Text style={styles.muted}>
+                  This week ({shortDay(card.week.start)} to {shortDay(card.week.end)}): {formatPence(card.week.spentPence)} spent of {formatPence(card.week.allowancePence)}
+                  {card.week.leftPence < 0 ? `, ${formatPence(-card.week.leftPence)} over` : `, ${formatPence(card.week.leftPence)} left`}
+                </Text>
+              ) : null}
               {card.perDayPence !== undefined ? <Text style={styles.muted}>{formatPence(card.perDayPence)} a day for {card.daysLeft} more days</Text> : null}
               {card.runsOutOn ? <Text style={styles.muted}>At this pace it runs out on {shortDay(card.runsOutOn)}.</Text> : null}
             </>
@@ -82,7 +88,7 @@ export default function PocketDetail() {
 
         <View style={styles.actions}>
           <GlassButton variant="primary" onPress={() => setAdding(true)} style={styles.flex}>Add spend</GlassButton>
-          {!card.uncapped && me ? <GlassButton variant="secondary" onPress={() => setCovering(me)} style={styles.flex}>Top up</GlassButton> : null}
+          {!card.uncapped && me ? <GlassButton variant={card.leftPence < 0 ? "primary" : "secondary"} onPress={() => setCovering({ pocket: me, over: card.leftPence < 0 ? -card.leftPence : undefined })} style={styles.flex}>{card.leftPence < 0 ? "Cover the extra" : "Top up"}</GlassButton> : null}
         </View>
 
         {detail.payees.length ? (
@@ -115,10 +121,10 @@ export default function PocketDetail() {
         <View style={styles.spacer} />
       </ScrollView>
 
-      <AddEntryModal visible={adding} pockets={choices} startPocket={pocketId} onClose={() => setAdding(false)} />
-      <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} />
+      <AddEntryModal visible={adding} pockets={choices} startPocket={pocketId} onClose={() => setAdding(false)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
+      <EntryModal entry={open} pockets={choices} onClose={() => setOpen(null)} onOverspend={(pocket, over) => setCovering({ pocket, over })} />
       <PocketEditModal pocket={editing} onClose={() => setEditing(null)} />
-      <CoverModal target={covering} pockets={choices} onClose={() => setCovering(null)} />
+      <CoverModal target={covering?.pocket ?? null} overPence={covering?.over} pockets={choices} onClose={() => setCovering(null)} />
     </GlassScreen>
   );
 }

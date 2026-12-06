@@ -23,8 +23,10 @@ export interface Choice {
   archived?: boolean;
 }
 
-export function AddEntryModal({ visible, pockets, startPocket, onClose }: {
+export function AddEntryModal({ visible, pockets, startPocket, onClose, onOverspend }: {
   visible: boolean; pockets: Choice[]; startPocket?: Id<"pockets">; onClose: () => void;
+  /** Called when a spend leaves its pocket over cap, so the page can ask where to fund it from */
+  onOverspend?: (pocket: Choice, overPence: number) => void;
 }) {
   const add = useMutation(api.money.entries.add);
   const { alert } = useGlassAlert();
@@ -61,6 +63,7 @@ export function AddEntryModal({ visible, pockets, startPocket, onClose }: {
       const result = await add({ direction, pence, merchant, pocketId, day: addDays(ukDay(), -daysAgo) });
       onClose();
       if (result.joined) alert("Already counted", "This matched a payment on your statement, so it was not added twice.");
+      else if (direction === "out" && pocket && !pocket.uncapped && pence > pocket.leftPence) onOverspend?.(pocket, pence - Math.max(0, pocket.leftPence));
     } catch (error) {
       alert("Could not save", errorText(error));
     } finally {

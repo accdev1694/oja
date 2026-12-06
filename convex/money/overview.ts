@@ -5,6 +5,7 @@ import type { Doc } from "../_generated/dataModel";
 import { query, QueryCtx } from "../_generated/server";
 import { pace, pocketStates } from "../lib/money/budget";
 import { balanceAt, spendsOf } from "../lib/money/ledger";
+import { weekly } from "../lib/money/weekly";
 import { isDay, ukDay } from "../lib/money/period";
 import { carriedInto, closesOf, entriesBetween, movesFor, optionalMoney, plansFor, pocketsOf, savingsOf, windowFor } from "./helpers";
 
@@ -23,6 +24,7 @@ export async function standing(ctx: QueryCtx, profile: Doc<"moneyProfiles">, tod
     await movesFor(ctx, userId, window.period.start), carriedInto(closes, window)
   );
   const byId = new Map<string, Doc<"pockets">>(pockets.map((p) => [p._id, p]));
+  const spends = spendsOf(entries);
   const cards = states
     .filter((s) => s.pocketId)
     .map((s) => {
@@ -36,6 +38,7 @@ export async function standing(ctx: QueryCtx, profile: Doc<"moneyProfiles">, tod
         baseCapPence: pocket.capPence,
         archived: !!pocket.archivedDay,
         ...pace(s, window.period, today, window.from),
+        week: s.uncapped ? undefined : weekly(spends, s.pocketId, s.limitPence, window.period, today, window.from),
       };
     });
   return { window, closes, entries, pockets, states, cards };

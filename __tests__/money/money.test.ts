@@ -181,3 +181,69 @@ describe("statement import", () => {
     expect(skipped).toBe(1);
   });
 });
+
+import { mondayOf, weekly } from "../../convex/lib/money/weekly";
+import { insightsFor, InsightCard } from "../../convex/lib/money/insights";
+import { tipFor, GUIDANCE_NOTE } from "../../convex/lib/money/advice";
+
+describe("weekly budgets", () => {
+  const period = { start: "2026-12-01", end: "2026-12-31" };
+  const spend = (day: string, pence: number) => ({ day, parts: [{ pocketId: "g", pence }] });
+
+  it("starts weeks on Monday", () => {
+    expect(mondayOf("2026-12-06")).toBe("2026-11-30"); // Sunday
+    expect(mondayOf("2026-12-07")).toBe("2026-12-07"); // Monday
+  });
+
+  it("shares the cap over the weeks that are left", () => {
+    const week = weekly([], "g", 20000, period, "2026-12-08")!;
+    expect(week.start).toBe("2026-12-07");
+    expect(week.allowancePence).toBe(Math.floor(20000 / 4));
+    expect(week.leftPence).toBe(week.allowancePence);
+  });
+
+  it("shrinks later weeks after an overspend", () => {
+    const calm = weekly([], "g", 20000, period, "2026-12-14")!;
+    const after = weekly([spend("2026-12-08", 12000)], "g", 20000, period, "2026-12-14")!;
+    expect(after.allowancePence).toBeLessThan(calm.allowancePence);
+  });
+
+  it("counts only this pocket's spend this week", () => {
+    const week = weekly([spend("2026-12-08", 500), { day: "2026-12-08", parts: [{ pocketId: "x", pence: 900 }] }], "g", 20000, period, "2026-12-09")!;
+    expect(week.spentPence).toBe(500);
+  });
+
+  it("says nothing outside the period", () => {
+    expect(weekly([], "g", 20000, period, "2027-01-02")).toBeUndefined();
+  });
+});
+
+describe("insights and guidance", () => {
+  const card = (c: Partial<InsightCard>): InsightCard => ({ pocketId: "g", name: "Groceries", limitPence: 10000, spentPence: 0, leftPence: 10000, daysLeft: 10, ...c });
+  const base = { today: "2026-12-10", savingsPence: 0, hasGoal: true, unsorted: 0 };
+
+  it("flags a pocket over its cap first", () => {
+    const list = insightsFor({ ...base, cards: [card({ spentPence: 11000, leftPence: -1000 }), card({ pocketId: "h", name: "Fun", spentPence: 9000, leftPence: 1000 })] });
+    expect(list[0].tone).toBe("bad");
+    expect(list[0].title).toContain("Groceries");
+    expect(list.some((i) => i.key === "near:h")).toBe(true);
+  });
+
+  it("celebrates what was saved and names the best pocket", () => {
+    const list = insightsFor({ ...base, savingsPence: 5000, cards: [], lastClose: { sweptPence: 5000, withheldPence: 0, lines: [{ name: "Fun", savedPence: 3000 }, { name: "Groceries", savedPence: 2000 }] } });
+    const good = list.find((i) => i.key === "saved")!;
+    expect(good.body).toContain("£50.00");
+    expect(good.body).toContain("Fun");
+  });
+
+  it("stays quiet about uncapped pockets and always carries the guidance note on tips", () => {
+    const list = insightsFor({ ...base, cards: [card({ uncapped: true, limitPence: 0, spentPence: 9000, leftPence: -9000 })] });
+    expect(list.every((i) => i.tone === "tip")).toBe(true);
+    expect(list[0].body).toContain(GUIDANCE_NOTE);
+  });
+
+  it("gives the same tip all day and never invents a product", () => {
+    expect(tipFor("2026-12-10")).toBe(tipFor("2026-12-10"));
+    expect(`${tipFor("2026-12-11").body}${tipFor("2026-12-12").body}`).not.toMatch(/\b(buy|invest in|ISA|fund|shares)\b/i);
+  });
+});

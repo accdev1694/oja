@@ -12,7 +12,9 @@ import { formatPence, parsePence } from "@/convex/lib/money/pence";
 import type { Choice } from "./AddEntryModal";
 import { Chip, errorText, Field, Row, shortDay, TextButton } from "./ui";
 
-export function EntryModal({ entry, pockets, onClose }: { entry: Row | null; pockets: Choice[]; onClose: () => void }) {
+export function EntryModal({ entry, pockets, onClose, onOverspend }: {
+  entry: Row | null; pockets: Choice[]; onClose: () => void; onOverspend?: (pocket: Choice, overPence: number) => void;
+}) {
   const assign = useMutation(api.money.entries.assign);
   const markTransfer = useMutation(api.money.entries.markTransfer);
   const remove = useMutation(api.money.entries.remove);
@@ -38,13 +40,21 @@ export function EntryModal({ entry, pockets, onClose }: { entry: Row | null; poc
     try {
       await work();
       onClose();
+      return true;
     } catch (error) {
       alert("Could not change this", errorText(error));
+      return false;
     }
   }
 
-  const choose = (pocketId: Id<"pockets">) =>
-    run(() => assign({ entryId: entry!._id as Id<"moneyEntries">, parts: [{ pocketId, pence: entry!.pence }], remember }));
+  const choose = async (pocketId: Id<"pockets">) => {
+    const pocket = pockets.find((p) => p.pocketId === pocketId);
+    // What this line already takes from that pocket is not counted twice
+    const already = entry!.parts.filter((p) => p.pocketId === pocketId).reduce((sum, p) => sum + p.pence, 0);
+    const room = pocket ? pocket.leftPence + already : 0;
+    const saved = await run(() => assign({ entryId: entry!._id as Id<"moneyEntries">, parts: [{ pocketId, pence: entry!.pence }], remember }));
+    if (saved && entry!.direction === "out" && pocket && !pocket.uncapped && entry!.pence > room) onOverspend?.(pocket, entry!.pence - Math.max(0, room));
+  };
 
   const saveSplit = () =>
     run(() => assign({
