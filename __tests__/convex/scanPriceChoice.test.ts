@@ -3,6 +3,7 @@ import { knownPrice } from "../../convex/lib/knownPrice";
 import { priceEvidence } from "../../convex/priceEvidence";
 import { mergeSides } from "../../hooks/scanner/scanPipeline";
 import { googlePriceSearch } from "../../lib/list/googlePriceSearch";
+import { popupPlacement } from "../../lib/list/popupPlacement";
 import { editedPriceSource, scanPriceLabel } from "../../lib/list/scanPriceLabel";
 
 jest.mock("../../convex/lib/knownPrice", () => ({ knownPrice: jest.fn() }));
@@ -76,6 +77,24 @@ describe("the label under a scanned price", () => {
     const first = { name: "A", category: "Other", quantity: 1, confidence: 90, imageStorageId: "i", estimatedPrice: 2, priceSource: "personal" as const };
     expect(mergeSides(first, { ...first, estimatedPrice: 3, priceSource: undefined })).toMatchObject({ estimatedPrice: 3, priceSource: undefined });
     expect(mergeSides(first, { ...first, estimatedPrice: undefined, priceSource: undefined })).toMatchObject({ estimatedPrice: 2, priceSource: "personal" });
+  });
+});
+
+describe("the price search panel", () => {
+  const screen = 900;
+  const insets = { top: 40, bottom: 40 };
+  const place = (top: number) => popupPlacement({ top, height: 50 }, screen, insets);
+
+  it("goes below a link near the top and above one near the bottom", () => {
+    expect(place(150).top).toBe(208);
+    const low = place(700);
+    expect(low.top + low.height).toBe(692);
+  });
+
+  it("stays on screen when neither side has room", () => {
+    const tight = popupPlacement({ top: 200, height: 50 }, 480, insets);
+    expect(tight.top).toBeGreaterThanOrEqual(48);
+    expect(tight.top + tight.height).toBeLessThanOrEqual(432);
   });
 });
 
