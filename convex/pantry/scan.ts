@@ -10,7 +10,7 @@ import {
 import { getIconForItem } from "../iconMapping";
 import { checkFeatureAccess } from "../lib/featureGating";
 import { isDuplicateItem } from "../lib/fuzzyMatch";
-import { listSourceFromPantry } from "../lib/priceSource";
+import { listSourceFromPantry, pantrySourceFromListItem } from "../lib/priceSource";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { normalizeCategory } from "../lib/categoryNormalizer";
@@ -26,6 +26,7 @@ export const addBatchFromScan = mutation({
         unit: v.optional(v.string()),
         quantity: v.optional(v.number()),
         estimatedPrice: v.optional(v.number()),
+        priceSource: v.optional(v.union(v.literal("personal"), v.literal("crowdsourced"), v.literal("ai"), v.literal("manual"))),
         brand: v.optional(v.string()),
         confidence: v.optional(v.number()),
         imageStorageId: v.optional(v.string()),
@@ -76,14 +77,16 @@ export const addBatchFromScan = mutation({
         continue;
       }
 
+      const scanSource = pantrySourceFromListItem({ priceSource: item.priceSource });
+
       if (existingItem) {
         const cleaned = cleanItemForStorage(existingItem.name, item.size ?? existingItem.defaultSize, item.unit ?? existingItem.defaultUnit);
         const wasArchived = existingItem.status === "archived";
         await ctx.db.patch(existingItem._id, {
           stockLevel: "stocked",
-          // A scan price may be a guess, so it only ever replaces another estimate
-          ...(item.estimatedPrice != null && (existingItem.lastPrice == null || listSourceFromPantry(existingItem.priceSource) === "ai")
-            ? { lastPrice: item.estimatedPrice, priceSource: "ai_estimate" }
+          // Only a price the user typed replaces a real one; others replace estimates
+          ...(item.estimatedPrice != null && (item.priceSource === "manual" || existingItem.lastPrice == null || listSourceFromPantry(existingItem.priceSource) === "ai")
+            ? { lastPrice: item.estimatedPrice, priceSource: scanSource }
             : {}),
           ...(cleaned.size ? { defaultSize: cleaned.size, defaultUnit: cleaned.unit } : {}),
           ...(item.quantity ? { quantity: (existingItem.quantity ?? 0) + item.quantity } : {}),
@@ -117,7 +120,7 @@ export const addBatchFromScan = mutation({
           ...(cleaned.size ? { defaultSize: cleaned.size } : {}),
           ...(cleaned.unit ? { defaultUnit: cleaned.unit } : {}),
           ...(item.quantity ? { quantity: item.quantity } : {}),
-          ...(item.estimatedPrice != null ? { lastPrice: item.estimatedPrice, priceSource: "ai_estimate" } : {}),
+          ...(item.estimatedPrice != null ? { lastPrice: item.estimatedPrice, priceSource: scanSource } : {}),
           createdAt: now,
           updatedAt: now,
         });

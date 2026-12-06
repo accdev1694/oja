@@ -19,9 +19,7 @@ import { duplicateRejection } from "../receipts/duplicates";
 import { retakeRejection } from "../receipts/retakes";
 import { toReadLines } from "../receipts/readLines";
 import { storedImageBase64 } from "./imageData";
-import { knownPrice } from "../lib/knownPrice";
-import { boundedGuess } from "../lib/priceAnchors";
-import { priceEvidence } from "../priceEvidence";
+import { scanPrice } from "./scanPrice";
 import { AI_CATEGORY_PROMPT, normalizeCategory } from "../lib/categoryNormalizer";
 
 /**
@@ -315,12 +313,11 @@ Return ONLY valid JSON.`;
       const name = typeof parsed.name === "string" ? toGroceryTitleCase(parsed.name.slice(0, 30)) : "Unknown Product";
       const size = typeof parsed.size === "string" ? parsed.size : undefined;
       const guess = typeof parsed.estimatedPrice === "number" && isFinite(parsed.estimatedPrice) && parsed.estimatedPrice > 0 ? parsed.estimatedPrice : undefined;
-      // A price seen on a receipt beats the AI's guess; a failed lookup must not fail the scan
       const brand = typeof parsed.brand === "string" ? parsed.brand : undefined;
       // Matched on the uncut name: a dropped last word can name a different product
       const fullName = typeof parsed.name === "string" ? parsed.name : name;
-      const paid = await knownPrice(ctx, { name: fullName, brand, size }).catch(() => undefined);
-      const related = paid === undefined ? (await priceEvidence(ctx, { name: fullName, brand, size }).catch(() => undefined))?.anchor : undefined;
+      const unit = typeof parsed.unit === "string" ? parsed.unit : undefined;
+      const priced = await scanPrice(ctx, { name: fullName, brand, size, unit, guess });
 
       return {
         success: true,
@@ -328,10 +325,10 @@ Return ONLY valid JSON.`;
         category: typeof parsed.category === "string" ? normalizeCategory(parsed.category) : "Other",
         quantity: typeof parsed.quantity === "number" ? parsed.quantity : 1,
         size,
-        unit: typeof parsed.unit === "string" ? parsed.unit : undefined,
+        unit,
         brand,
-        estimatedPrice: paid ?? boundedGuess(guess, related),
-        priceFromReceipt: paid !== undefined,
+        estimatedPrice: priced.estimatedPrice,
+        priceSource: priced.priceSource,
         confidence,
         sizeSource: typeof parsed.sizeSource === "string" ? parsed.sizeSource : "unknown",
       };

@@ -26,6 +26,7 @@ export const addBatchFromScan = mutation({
         unit: v.optional(v.string()),
         quantity: v.optional(v.number()),
         estimatedPrice: v.optional(v.number()),
+        priceSource: v.optional(v.union(v.literal("personal"), v.literal("crowdsourced"), v.literal("ai"), v.literal("manual"))),
         brand: v.optional(v.string()),
         confidence: v.optional(v.number()),
         imageStorageId: v.optional(v.string()),
@@ -52,8 +53,8 @@ export const addBatchFromScan = mutation({
 
         // Zero-blank-price: fallback to emergency estimate when scan has no price
         let finalPrice = item.estimatedPrice;
-        let priceSource = "ai" as "personal" | "crowdsourced" | "ai" | "manual";
-        let priceConfidence = 0.5;
+        let priceSource = item.priceSource ?? "ai";
+        let priceConfidence = priceSource === "manual" ? 0.95 : priceSource === "ai" ? 0.5 : 0.8;
         if (finalPrice === undefined) {
           const emergency = getEmergencyPriceEstimate(cleaned.name, category);
           finalPrice = emergency.price;

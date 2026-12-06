@@ -71,6 +71,7 @@ export function useScanCommitHandlers({
       unit: p.unit,
       brand: p.brand,
       estimatedPrice: p.estimatedPrice,
+      priceSource: p.priceSource,
       confidence: p.confidence,
       imageStorageId: p.imageStorageId,
     }));

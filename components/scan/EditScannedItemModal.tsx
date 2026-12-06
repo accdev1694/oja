@@ -12,6 +12,9 @@ import { AddSideButton } from "./AddSideButton";
 import { styles } from "./EditScannedItemModal.styles";
 import type { ScannedProduct } from "@/hooks/useProductScanner";
 import { cleanItemForStorage } from "@/convex/lib/itemNameParser";
+import type { ListPriceSource } from "@/convex/lib/priceSource";
+import { editedPriceSource, scanPriceLabel } from "@/lib/list/scanPriceLabel";
+import { GooglePriceCheck } from "@/components/pricing/GooglePriceCheck";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -23,6 +26,7 @@ export interface EditedScannedItem {
   unit?: string;
   brand?: string;
   estimatedPrice?: number;
+  priceSource?: ListPriceSource;
   confidence: number;
   imageStorageId: string;
 }
@@ -66,6 +70,11 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
     onClose();
   }
 
+  const priceSource = product
+    ? editedPriceSource(product, { name: editName, brand: editBrand, size: editSize, price: editPrice })
+    : undefined;
+  const priceLabel = scanPriceLabel(priceSource);
+
   function buildEdited(): EditedScannedItem | null {
     if (!product || !editName.trim()) return null;
 
@@ -87,6 +96,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
       unit: cleaned.unit,
       brand: editBrand.trim() || undefined,
       estimatedPrice: !isNaN(price) && price >= 0 ? price : undefined,
+      priceSource,
       confidence: product.confidence,
       imageStorageId: product.imageStorageId,
     };
@@ -118,10 +128,10 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
 
   const confidenceLabel =
     (product?.confidence ?? 0) >= 70
-      ? "High confidence"
+      ? "Product read: high confidence"
       : (product?.confidence ?? 0) >= 40
-        ? "Medium confidence"
-        : "Low confidence";
+        ? "Product read: medium confidence"
+        : "Product read: low confidence";
 
   // Check if size is missing
   const isSizeMissing = !editSize.trim();
@@ -259,8 +269,11 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
               keyboardType="decimal-pad"
             />
           </View>
+          {priceLabel ? <Text style={[styles.warningHint, { color: colors.text.secondary }]}>{priceLabel}</Text> : null}
         </View>
       </View>
+
+      {product ? <GooglePriceCheck name={editName} brand={editBrand} size={editSize} /> : null}
 
       {/* Actions */}
       <View style={styles.actions}>

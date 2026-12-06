@@ -34,6 +34,7 @@ export function toScannedProduct(parsed: ScanResult, imageStorageId: string, loc
     unit: text(parsed.unit),
     brand: text(parsed.brand),
     estimatedPrice: num(parsed.estimatedPrice),
+    priceSource: parsed.priceSource,
     confidence: num(parsed.confidence) ?? 0,
     sizeSource: source === "visible" || source === "estimated" || source === "unknown" ? source : undefined,
     imageStorageId,
@@ -53,6 +54,7 @@ export function mergeSides(first: ScannedProduct, both: ScannedProduct): Scanned
     sizeSource: sized.sizeSource,
     brand: both.brand ?? first.brand,
     estimatedPrice: both.estimatedPrice ?? first.estimatedPrice,
+    priceSource: both.estimatedPrice === undefined ? first.priceSource : both.priceSource,
     imageStorageId: first.imageStorageId,
     localImageUri: first.localImageUri,
   };
