@@ -24,7 +24,7 @@ export function popupPlacement(link: Anchor, screen: number, insets: { top: numb
 
   if (room < LEAST) {
     // Neither side fits, so it lies over the link
-    const height = Math.min(WANTED, last - first);
+    const height = Math.max(0, Math.min(WANTED, last - first));
     return { top: first + (last - first - height) / 2, height };
   }
   const height = Math.min(WANTED, room);

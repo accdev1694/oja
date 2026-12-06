@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "convex/react";
 
@@ -28,15 +28,24 @@ export function GooglePriceCheck({ name, brand, size, storeName }: { name: strin
   const link = useRef<View>(null);
   const [shown, setShown] = useState<{ url: string; link: { top: number; height: number } } | null>(null);
 
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   if (!name.trim()) return null;
 
   function open() {
     haptic("light");
     const shop = shopName(storeName || user?.storePreferences?.defaultStore);
     const url = googlePriceSearch({ name, brand, size, shop });
+    // The web has no in-page browser view, so it gets a new tab
+    if (Platform.OS === "web") {
+      Linking.openURL(url).catch((error) => console.warn("Could not open the price search:", error));
+      return;
+    }
     const wait = Keyboard.isVisible() ? SETTLE : 0;
     Keyboard.dismiss();
-    setTimeout(() => link.current?.measureInWindow((_x, top, _width, height) => setShown({ url, link: { top, height } })), wait);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => link.current?.measureInWindow((_x, top, _width, height) => setShown({ url, link: { top, height } })), wait);
   }
 
   return (

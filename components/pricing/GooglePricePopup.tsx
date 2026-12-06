@@ -18,10 +18,13 @@ export function GooglePricePopup({ url, link, onClose }: { url: string; link: { 
   const screen = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [failed, setFailed] = useState(false);
-  const place = popupPlacement(link, screen.height, insets);
+  const [height, setHeight] = useState(screen.height);
+  const place = popupPlacement(link, height, insets);
 
+  // Not status bar translucent, like the modal underneath, so the link's position means the same in both
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => setHeight(e.nativeEvent.layout.height)} />
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close price search" />
       <View style={[styles.panel, place]}>
         <View style={styles.bar}>
