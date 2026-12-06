@@ -119,6 +119,7 @@ export function ListModals({
 
       <EditItemModal
         item={editingItem}
+        storeName={listStoreName}
         onClose={onCloseEditItem}
         onSave={onSaveEditItem}
       />

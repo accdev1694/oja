@@ -28,17 +28,17 @@ function lookup(own: object[], shared: object[], change: object = {}) {
       return chain;
     },
   });
-  const price = (find as unknown as Run)({ db: { query } }, { ...scan, ...change }) as Promise<number | null>;
+  const price = (find as unknown as Run)({ db: { query } }, { ...scan, ...change }) as Promise<{ price: number; source: string } | null>;
   return Object.assign(price, { asked });
 }
 
 describe("the price offered on a product scan", () => {
   it("is what the user last paid", async () => {
-    await expect(lookup([{ ...row, unitPrice: 1.6, purchaseDate: 1 }, row], [{ ...row, unitPrice: 5 }])).resolves.toBe(1.4);
+    await expect(lookup([{ ...row, unitPrice: 1.6, purchaseDate: 1 }, row], [{ ...row, unitPrice: 5 }])).resolves.toEqual({ price: 1.4, source: "personal" });
   });
 
   it("otherwise comes from another receipt, never from an estimate", async () => {
-    await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }, { ...row, unitPrice: 1.5 }])).resolves.toBe(1.5);
+    await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }, { ...row, unitPrice: 1.5 }])).resolves.toEqual({ price: 1.5, source: "crowdsourced" });
     await expect(lookup([], [{ ...row, unitPrice: 9.99, reportCount: 0 }])).resolves.toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe("the price offered on a product scan", () => {
   });
 
   it("is found on a receipt line that leads with the size", async () => {
-    await expect(lookup([{ ...row, itemName: "415g Heinz Baked Beans" }], [])).resolves.toBe(1.4);
+    await expect(lookup([{ ...row, itemName: "415g Heinz Baked Beans" }], [])).resolves.toMatchObject({ price: 1.4 });
   });
 
   it("looks for shared rows whose name carries the size", async () => {
@@ -102,11 +102,11 @@ describe("saving a scanned product", () => {
   });
 
   // The pantry fields written when a scanned product is already in the pantry
-  const restock = async (priceSource: string) => {
+  const restock = async (priceSource: string, scanned?: string) => {
     const pantry = { _id: "p1", userId: "u1", name: "Sketch Marker Set", defaultSize: "12 pack", defaultUnit: "pack", status: "active", lastPrice: 2.99, priceSource };
     const made = makeCtx({ users: [{ _id: "u1", clerkId: "c1" }], pantryItems: [pantry] });
     const ctx = { ...made.ctx, runMutation: jest.fn(), runQuery: jest.fn() };
-    await (addBatchFromScan as unknown as Handler)(ctx, { items: [{ name: "Sketch Marker Set", category: "Household", size: "12 pack", unit: "pack", estimatedPrice: 9.99 }] });
+    await (addBatchFromScan as unknown as Handler)(ctx, { items: [{ name: "Sketch Marker Set", category: "Household", size: "12 pack", unit: "pack", estimatedPrice: 9.99, priceSource: scanned }] });
     return made.patch.mock.calls.find(([id]) => id === "p1")?.[1];
   };
 
@@ -118,6 +118,15 @@ describe("saving a scanned product", () => {
 
   it("labels its price as an estimate", async () => {
     await expect(restock("ai_estimate")).resolves.toMatchObject({ lastPrice: 9.99, priceSource: "ai_estimate" });
+  });
+
+  it("keeps the source of a price from a receipt", async () => {
+    await expect(restock("ai_estimate", "personal")).resolves.toMatchObject({ lastPrice: 9.99, priceSource: "personal" });
+  });
+
+  it("lets a typed price replace a real one, but not another shopper's", async () => {
+    await expect(restock("receipt", "manual")).resolves.toMatchObject({ lastPrice: 9.99, priceSource: "user" });
+    await expect(restock("receipt", "crowdsourced")).resolves.not.toHaveProperty("lastPrice");
   });
 });
 

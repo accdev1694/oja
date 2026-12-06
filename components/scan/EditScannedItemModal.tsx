@@ -12,6 +12,9 @@ import { AddSideButton } from "./AddSideButton";
 import { styles } from "./EditScannedItemModal.styles";
 import type { ScannedProduct } from "@/hooks/useProductScanner";
 import { cleanItemForStorage } from "@/convex/lib/itemNameParser";
+import type { ListPriceSource } from "@/convex/lib/priceSource";
+import { editedPriceSource, scanPriceLabel } from "@/lib/list/scanPriceLabel";
+import { GooglePriceCheck } from "@/components/pricing/GooglePriceCheck";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -23,6 +26,7 @@ export interface EditedScannedItem {
   unit?: string;
   brand?: string;
   estimatedPrice?: number;
+  priceSource?: ListPriceSource;
   confidence: number;
   imageStorageId: string;
 }
@@ -43,6 +47,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("1");
   const [editPrice, setEditPrice] = useState("");
+  const [priceTyped, setPriceTyped] = useState(false);
   const [editSize, setEditSize] = useState("");
   const [editBrand, setEditBrand] = useState("");
 
@@ -52,6 +57,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
       setEditName(product.name);
       setEditQuantity(String(product.quantity || "1"));
       setEditPrice(product.estimatedPrice ? String(product.estimatedPrice.toFixed(2)) : "");
+      setPriceTyped(false);
       setEditSize(product.size || "");
       setEditBrand(product.brand || "");
     }
@@ -61,10 +67,16 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
     setEditName("");
     setEditQuantity("1");
     setEditPrice("");
+    setPriceTyped(false);
     setEditSize("");
     setEditBrand("");
     onClose();
   }
+
+  const priceSource = product
+    ? editedPriceSource(product, { name: editName, brand: editBrand, size: editSize, price: editPrice, typed: priceTyped })
+    : undefined;
+  const priceLabel = scanPriceLabel(priceSource);
 
   function buildEdited(): EditedScannedItem | null {
     if (!product || !editName.trim()) return null;
@@ -87,6 +99,7 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
       unit: cleaned.unit,
       brand: editBrand.trim() || undefined,
       estimatedPrice: !isNaN(price) && price >= 0 ? price : undefined,
+      priceSource,
       confidence: product.confidence,
       imageStorageId: product.imageStorageId,
     };
@@ -118,10 +131,10 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
 
   const confidenceLabel =
     (product?.confidence ?? 0) >= 70
-      ? "High confidence"
+      ? "Product read: high confidence"
       : (product?.confidence ?? 0) >= 40
-        ? "Medium confidence"
-        : "Low confidence";
+        ? "Product read: medium confidence"
+        : "Product read: low confidence";
 
   // Check if size is missing
   const isSizeMissing = !editSize.trim();
@@ -253,14 +266,17 @@ export function EditScannedItemModal({ product, onClose, onAddToList, onAddToPan
             <TextInput
               style={styles.textInput}
               value={editPrice}
-              onChangeText={setEditPrice}
+              onChangeText={(value) => { setEditPrice(value); setPriceTyped(true); }}
               placeholder="0.00"
               placeholderTextColor={colors.text.tertiary}
               keyboardType="decimal-pad"
             />
           </View>
+          {priceLabel ? <Text style={[styles.warningHint, { color: colors.text.secondary }]}>{priceLabel}</Text> : null}
         </View>
       </View>
+
+      {product ? <GooglePriceCheck name={editName} brand={editBrand} size={editSize} /> : null}
 
       {/* Actions */}
       <View style={styles.actions}>

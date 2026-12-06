@@ -2,6 +2,9 @@
 
 export type ListPriceSource = "personal" | "crowdsourced" | "ai" | "manual";
 
+/** Where the price on a product scan came from, before anyone types over it. */
+export type ScanPriceSource = Exclude<ListPriceSource, "manual">;
+
 /**
  * Map a pantry row's free-form priceSource to the listItems union. Only paid,
  * receipt and user-typed prices are trusted; anything else is an estimate.

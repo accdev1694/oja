@@ -3,6 +3,7 @@ import { useScannerQueue } from "./scanner/useScannerQueue";
 import { useImageProcessor } from "./scanner/useImageProcessor";
 import { useImageCapture } from "./scanner/useImageCapture";
 import { useAddSide } from "./scanner/useAddSide";
+import type { ScanPriceSource } from "@/convex/lib/priceSource";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types (public API — re-exported for consumers)
@@ -16,6 +17,7 @@ export interface ScannedProduct {
   unit?: string;
   brand?: string;
   estimatedPrice?: number;
+  priceSource?: ScanPriceSource;
   confidence: number;
   sizeSource?: "visible" | "estimated" | "unknown";
   imageStorageId: string;

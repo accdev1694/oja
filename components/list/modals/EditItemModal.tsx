@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { View, Text, TextInput, StyleSheet, Pressable } from "react-native";
+import { View, Text, TextInput } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -7,19 +7,20 @@ import {
   GlassButton,
   GlassModal,
   colors,
-  typography,
-  spacing,
-  borderRadius,
   useGlassAlert,
 } from "@/components/ui/glass";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ListItem } from "@/components/list/ShoppingListItem";
+import { GooglePriceCheck } from "@/components/pricing/GooglePriceCheck";
+import { styles } from "./EditItemModal.styles";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export interface EditItemModalProps {
   /** The item being edited, or null if modal is closed */
   item: ListItem | null;
+  /** The list's shop, named in the price search */
+  storeName?: string;
   onClose: () => void;
   onSave: (updates: {
     id: Id<"listItems">;
@@ -35,7 +36,7 @@ export interface EditItemModalProps {
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
-export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
+export function EditItemModal({ item, storeName, onClose, onSave }: EditItemModalProps) {
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [editPrice, setEditPrice] = useState("");
@@ -268,6 +269,8 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
         </Text>
       )}
 
+      {item ? <GooglePriceCheck name={editName} size={editSize} storeName={storeName} /> : null}
+
       <View style={styles.actions} accessibilityRole="toolbar">
         <GlassButton
           variant="ghost"
@@ -296,91 +299,3 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
     </GlassModal>
   );
 }
-
-// ─── Styles ─────────────────────────────────────────────────────────────────
-
-const styles = StyleSheet.create({
-  header: {
-    alignItems: "center",
-    marginBottom: spacing.md,
-  },
-  title: {
-    ...typography.headlineMedium,
-    color: colors.text.primary,
-    marginTop: spacing.sm,
-  },
-  inputGroup: {
-    marginBottom: spacing.md,
-  },
-  inputRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-  },
-  labelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.xs,
-  },
-  inputLabel: {
-    ...typography.labelMedium,
-    color: colors.text.secondary,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.glass.background,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    paddingHorizontal: spacing.md,
-    height: 48,
-  },
-  textInput: {
-    flex: 1,
-    ...typography.bodyMedium,
-    color: colors.text.primary,
-  },
-  // "was X" indicator for changed sizes
-  wasIndicator: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-  },
-  wasText: {
-    ...typography.bodySmall,
-    color: colors.accent.warning,
-  },
-  // Manual price badge
-  manualBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "rgba(255, 176, 136, 0.15)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-  },
-  manualBadgeText: {
-    fontSize: 10,
-    fontWeight: "600" as const,
-    color: colors.accent.warm,
-  },
-  // Info text
-  infoText: {
-    ...typography.bodySmall,
-    color: colors.text.tertiary,
-    fontStyle: "italic",
-    textAlign: "center",
-    marginBottom: spacing.sm,
-  },
-  actions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-});

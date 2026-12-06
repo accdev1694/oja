@@ -6,8 +6,15 @@ import { internal } from "../_generated/api";
 import { productWords, SIZE_IN_NAME } from "./productWords";
 import { nameKeys } from "../priceEvidence";
 import { isSameSize, sizeLabel } from "./sameSize";
+import type { ScanPriceSource } from "./priceSource";
 
 const RECENT = 300;
+
+export interface Paid {
+  price: number;
+  /** "personal" only when it is from this user's own receipt */
+  source: Exclude<ScanPriceSource, "ai">;
+}
 
 interface Product {
   name: string;
@@ -30,7 +37,7 @@ function isSameProduct(scan: Product, row: { itemName: string; size?: string; un
 
 export const find = internalQuery({
   args: { clerkId: v.string(), name: v.string(), brand: v.optional(v.string()), size: v.optional(v.string()) },
-  handler: async (ctx, { clerkId, ...scan }): Promise<number | null> => {
+  handler: async (ctx, { clerkId, ...scan }): Promise<Paid | null> => {
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkId)).unique();
     if (!user) return null;
 
@@ -39,7 +46,7 @@ export const find = internalQuery({
     const paid = own
       .filter((row) => row.unitPrice > 0 && isSameProduct(scan, row))
       .sort((a, b) => b.purchaseDate - a.purchaseDate)[0];
-    if (paid) return paid.unitPrice;
+    if (paid) return { price: paid.unitPrice, source: "personal" };
 
     // Otherwise the latest price from anyone's receipt. Rows with no reports are estimates
     const shared = [];
@@ -49,14 +56,14 @@ export const find = internalQuery({
     const seen = shared
       .filter((row) => row.reportCount > 0 && row.unitPrice > 0 && isSameProduct(scan, row))
       .sort((a, b) => b.lastSeenDate - a.lastSeenDate)[0];
-    return seen ? seen.unitPrice : null;
+    return seen ? { price: seen.unitPrice, source: "crowdsourced" } : null;
   },
 });
 
 /** The return type is written out so the calling action does not take its type from itself. */
-export async function knownPrice(ctx: ActionCtx, scan: Product): Promise<number | undefined> {
+export async function knownPrice(ctx: ActionCtx, scan: Product): Promise<Paid | undefined> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return undefined;
-  const price: number | null = await ctx.runQuery(internal.lib.knownPrice.find, { clerkId: identity.subject, ...scan });
-  return price ?? undefined;
+  const paid: Paid | null = await ctx.runQuery(internal.lib.knownPrice.find, { clerkId: identity.subject, ...scan });
+  return paid ?? undefined;
 }
