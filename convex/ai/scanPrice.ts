@@ -1,11 +1,14 @@
-/** The price offered on a product scan, found the way list item prices are. */
+/**
+ * The price offered on a product scan, judged by the same evidence rules as list
+ * item prices. No AI is asked here: the photo reading has already guessed.
+ */
 
-import { api } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { knownPrice } from "../lib/knownPrice";
-import { boundedGuess } from "../lib/priceAnchors";
+import { boundedGuess, isFirm } from "../lib/priceAnchors";
 import type { ScanPriceSource } from "../lib/priceSource";
 import { priceEvidence } from "../priceEvidence";
+import { sizeLabel } from "../lib/sameSize";
 
 export interface ScanReading {
   name: string;
@@ -21,26 +24,20 @@ export interface ScanPrice {
   priceSource?: ScanPriceSource;
 }
 
-/** The estimate is asked by name alone, and an unnamed brand is priced as own label. */
-const withBrand = ({ name, brand }: ScanReading) =>
-  !brand || name.toLowerCase().includes(brand.toLowerCase()) ? name : `${brand} ${name}`;
-
 /** Never throws: a failed price lookup must not fail the scan. */
 export async function scanPrice(ctx: ActionCtx, reading: ScanReading): Promise<ScanPrice> {
-  const { name, brand, size, unit } = reading;
+  const { name, brand } = reading;
+  const size = sizeLabel(reading.size, reading.unit);
 
   const paid = await knownPrice(ctx, { name, brand, size }).catch(() => undefined);
   if (paid) return { estimatedPrice: paid.price, priceSource: paid.source };
 
-  const estimate: { estimatedPrice?: number; priceSource?: ScanPriceSource } | null = await ctx
-    .runAction(api.ai.estimateItemPrice, { itemName: withBrand(reading), size, unit })
-    .catch(() => null);
-  if (estimate?.estimatedPrice) {
-    // With no size read, a paid price is for a pack this may not be
-    return { estimatedPrice: estimate.estimatedPrice, priceSource: size ? (estimate.priceSource ?? "ai") : "ai" };
-  }
-
   const anchor = (await priceEvidence(ctx, { name, brand, size }).catch(() => undefined))?.anchor;
   const price = boundedGuess(reading.guess, anchor);
-  return price === undefined ? {} : { estimatedPrice: price, priceSource: "ai" };
+  if (price === undefined) return {};
+  // Paid only when the figure is the evidence's own, for the size that was read
+  if (size && anchor && isFirm(anchor) && price === anchor.price) {
+    return { estimatedPrice: price, priceSource: anchor.source === "own" ? "personal" : "crowdsourced" };
+  }
+  return { estimatedPrice: price, priceSource: "ai" };
 }

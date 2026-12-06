@@ -5,7 +5,6 @@ import { mergeSides } from "../../hooks/scanner/scanPipeline";
 import { googlePriceSearch } from "../../lib/list/googlePriceSearch";
 import { editedPriceSource, scanPriceLabel } from "../../lib/list/scanPriceLabel";
 
-jest.mock("../../convex/_generated/api", () => ({ api: { ai: { estimateItemPrice: "estimate" } }, internal: {} }));
 jest.mock("../../convex/lib/knownPrice", () => ({ knownPrice: jest.fn() }));
 jest.mock("../../convex/priceEvidence", () => ({ priceEvidence: jest.fn() }));
 
@@ -13,13 +12,9 @@ const paid = knownPrice as jest.Mock;
 const evidence = priceEvidence as jest.Mock;
 const reading = { name: "Air Mist", brand: "Febreze", size: "185ml", unit: "ml", guess: 3.5 };
 
-function ask(answer: object | null | Error, change: object = {}) {
-  const runAction = jest.fn(async () => {
-    if (answer instanceof Error) throw answer;
-    return answer;
-  });
-  return { runAction, result: scanPrice({ runAction } as never, { ...reading, ...change }) };
-}
+const ask = (change: object = {}) => scanPrice({} as never, { ...reading, ...change });
+const anchored = (change: object = {}) =>
+  evidence.mockResolvedValue({ lines: [], anchor: { price: 2.5, firm: true, tier: 1, confidence: 0.9, source: "shared", ...change } });
 
 beforeEach(() => {
   paid.mockReset().mockResolvedValue(undefined);
@@ -27,32 +22,29 @@ beforeEach(() => {
 });
 
 describe("pricing a scanned product", () => {
-  it("uses a receipt price without asking for an estimate", async () => {
+  it("uses a receipt price first", async () => {
     paid.mockResolvedValue({ price: 2.5, source: "personal" });
-    const { runAction, result } = ask(null);
-    await expect(result).resolves.toEqual({ estimatedPrice: 2.5, priceSource: "personal" });
-    expect(runAction).not.toHaveBeenCalled();
+    await expect(ask()).resolves.toEqual({ estimatedPrice: 2.5, priceSource: "personal" });
+    expect(evidence).not.toHaveBeenCalled();
   });
 
-  it("asks the list item estimate, brand and size included", async () => {
-    const { runAction, result } = ask({ estimatedPrice: 2.4 });
-    await expect(result).resolves.toEqual({ estimatedPrice: 2.4, priceSource: "ai" });
-    expect(runAction).toHaveBeenCalledWith("estimate", { itemName: "Febreze Air Mist", size: "185ml", unit: "ml" });
+  it("takes firm evidence over the photo's guess", async () => {
+    anchored();
+    await expect(ask()).resolves.toEqual({ estimatedPrice: 2.5, priceSource: "crowdsourced" });
+    anchored({ source: "own" });
+    await expect(ask()).resolves.toMatchObject({ priceSource: "personal" });
   });
 
   it("claims a paid price only when a size was read", async () => {
-    await expect(ask({ estimatedPrice: 2.4, priceSource: "crowdsourced" }).result).resolves.toMatchObject({ priceSource: "crowdsourced" });
-    await expect(ask({ estimatedPrice: 2.4, priceSource: "crowdsourced" }, { size: undefined }).result).resolves.toMatchObject({ priceSource: "ai" });
+    anchored();
+    await expect(ask({ size: undefined, unit: undefined })).resolves.toEqual({ estimatedPrice: 2.5, priceSource: "ai" });
   });
 
-  it.each([["is refused", null], ["fails", new Error("down")]])("falls back to the photo's guess when the estimate %s", async (_case, answer) => {
+  it("calls the photo's guess an estimate, even when the lookups fail", async () => {
     paid.mockRejectedValue(new Error("down"));
-    await expect(ask(answer).result).resolves.toEqual({ estimatedPrice: 3.5, priceSource: "ai" });
-  });
-
-  it("offers nothing when there is nothing", async () => {
     evidence.mockRejectedValue(new Error("down"));
-    await expect(ask(null, { guess: undefined }).result).resolves.toEqual({});
+    await expect(ask()).resolves.toEqual({ estimatedPrice: 3.5, priceSource: "ai" });
+    await expect(ask({ guess: undefined })).resolves.toEqual({});
   });
 });
 
