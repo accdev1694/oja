@@ -15,6 +15,7 @@
 
 import { Id } from "../_generated/dataModel";
 import { QueryCtx, MutationCtx } from "../_generated/server";
+import { closestSizes, sizeFit } from "./sameSize";
 
 // -----------------------------------------------------------------------------
 // Types
@@ -93,9 +94,18 @@ export async function resolvePrice(
   userRegion?: string,
 ): Promise<ResolvedPrice> {
   const normalizedStore = storeName?.toLowerCase().trim();
+  const atShop = (row: { storeName?: string; normalizedStoreId?: string }) =>
+    !!normalizedStore &&
+    (row.storeName?.toLowerCase() === normalizedStore || row.normalizedStoreId === normalizedStore);
+  /** This shop's rows when it has any that fit the size, otherwise every shop's */
+  const preferred = <T extends { size?: string; unit?: string; storeName?: string; normalizedStoreId?: string }>(rows: T[]) => {
+    const usable = rows.filter((row) => sizeFit(variantSize, variantUnit, row) !== "wrong");
+    const here = usable.filter(atShop);
+    return closestSizes(variantSize, variantUnit, here.length > 0 ? here : usable);
+  };
 
   // Layer 1: Personal priceHistory (user's own receipts)
-  let bestPersonal: { unitPrice: number; purchaseDate: number; storeName: string } | null = null;
+  let bestPersonal: { unitPrice: number; purchaseDate: number; storeName: string; normalizedStoreId?: string } | null = null;
   if (userId) {
     const personalHistory = await ctx.db
       .query("priceHistory")
@@ -105,19 +115,7 @@ export async function resolvePrice(
       .collect();
 
     if (personalHistory.length > 0) {
-      // Filter to matching size AND unit at this store (if store specified)
-      let candidates = personalHistory.filter(
-        (h) => h.size === variantSize && h.unit === variantUnit
-      );
-
-      if (normalizedStore) {
-        const storeFiltered = candidates.filter(
-          (h) => h.storeName.toLowerCase() === normalizedStore
-        );
-        if (storeFiltered.length > 0) {
-          candidates = storeFiltered;
-        }
-      }
+      const candidates = preferred(personalHistory);
 
       if (candidates.length > 0) {
         // Use most recent entry
@@ -126,7 +124,8 @@ export async function resolvePrice(
 
         // 3-Day Trust Window: If personal price is < 3 days old, it's the gold standard.
         const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-        if (Date.now() - bestPersonal.purchaseDate < threeDaysMs) {
+        // Only at this shop: another shop's price must not hide what this one charges
+        if ((!normalizedStore || atShop(bestPersonal)) && Date.now() - bestPersonal.purchaseDate < threeDaysMs) {
           return {
             price: bestPersonal.unitPrice,
             priceSource: "personal",
@@ -159,12 +158,7 @@ export async function resolvePrice(
     const now = Date.now();
     const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
-    // Filter to matching variant (must match both name+size or just size+unit)
-    const variantPrices = currentPrices.filter(
-      (p) =>
-        p.variantName === variantName ||
-        (p.size === variantSize && p.unit === variantUnit)
-    );
+    const variantPrices = preferred(currentPrices);
 
     if (variantPrices.length > 0) {
       // Find the best crowdsourced match
@@ -236,8 +230,11 @@ export async function resolvePrice(
           lastSeenDate: bestCrowdMatch.lastSeenDate
         };
 
+        // This shop's receipt beats your own from another shop, and the other way round
+        if (bestPersonal && atShop(bestCrowdMatch) && !atShop(bestPersonal)) return resolvedCrowd;
+
         // Comparison Logic: Pick Crowdsourced if it's fresher than your stale personal price
-        if (bestPersonal) {
+        if (bestPersonal && !(atShop(bestPersonal) && !atShop(bestCrowdMatch))) {
           const personalAge = now - bestPersonal.purchaseDate;
           const crowdAge = now - resolvedCrowd.lastSeenDate;
 
@@ -257,7 +254,7 @@ export async function resolvePrice(
           };
         }
 
-        return resolvedCrowd;
+        if (!bestPersonal) return resolvedCrowd;
       }
     }
   }

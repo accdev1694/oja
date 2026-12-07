@@ -28,6 +28,7 @@ jest.mock("../../convex/partners", () => ({
 }));
 
 jest.mock("../../convex/lib/priceResolver", () => ({
+  ...jest.requireActual("../../convex/lib/priceResolver"),
   resolveVariantWithPrice: jest.fn().mockResolvedValue(null),
 }));
 
@@ -79,7 +80,17 @@ function makeCtx(opts: {
       else if (table === "users") scope.rows = [opts.user];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const builder: any = {
-        withIndex: jest.fn(() => builder),
+        // Price lookups are per item name, so the mock filters by it as the index would
+        withIndex: jest.fn((_index: string, range?: (q: unknown) => unknown) => {
+          const q = {
+            eq: (field: string, value: unknown) => {
+              if (field === "normalizedName") scope.rows = scope.rows.filter((row) => row[field] === value);
+              return q;
+            },
+          };
+          range?.(q);
+          return builder;
+        }),
         filter: jest.fn(() => builder),
         order: jest.fn(() => builder),
         collect: jest.fn(async () => scope.rows),

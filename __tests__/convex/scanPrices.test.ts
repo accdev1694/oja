@@ -57,7 +57,6 @@ describe("the price offered on a product scan", () => {
     ["a multipack of the same product", { itemName: "Heinz Baked Beans 4pk" }],
     ["a 6 pack of the same product", { itemName: "Heinz Baked Beans 6 Pack" }],
     ["a line whose name states another size", { itemName: "Heinz Baked Beans 200g" }],
-    ["a line with no size, such as loose goods", { size: undefined, unit: undefined }],
   ])("is not borrowed from %s", async (_case, change) => {
     await expect(lookup([{ ...row, ...change }], [])).resolves.toBeNull();
   });
@@ -72,8 +71,12 @@ describe("the price offered on a product scan", () => {
     for (const key of ["415g heinz baked beans", "heinz baked beans 415g"]) expect(looked.asked).toContainEqual(["currentPrices", "by_item", key]);
   });
 
-  it("is not offered when the scan shows no size", async () => {
-    await expect(lookup([{ ...row, size: undefined }], [], { size: undefined })).resolves.toBeNull();
+  it("is taken from a receipt line that printed no size", async () => {
+    await expect(lookup([{ ...row, size: undefined, unit: undefined }], [])).resolves.toMatchObject({ price: 1.4 });
+  });
+
+  it("does not borrow a sized line when the scan shows no size", async () => {
+    await expect(lookup([row], [], { size: undefined })).resolves.toBeNull();
   });
 });
 

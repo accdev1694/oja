@@ -90,6 +90,7 @@ export const receiptTables = {
     readStoreName: v.optional(v.string()),
     readPurchaseDate: v.optional(v.number()),
     sharedAt: v.optional(v.number()), // Set once: a receipt's prices are shared a single time
+    learnedAt: v.optional(v.number()), // Set once: list matching and mappings run a single time
 
     // Time, receipt number, payment, change, VAT table and discounts
     details: v.optional(receiptDetailsValidator),

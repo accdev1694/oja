@@ -11,12 +11,18 @@ export const updateStreak = mutation({
   args: { type: v.string() },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    return await bumpStreak(ctx, user._id, args.type);
+  },
+});
+
+/** Counts today for a streak. Counting the same day again changes nothing. */
+export async function bumpStreak(ctx: GenericMutationCtx<DataModel>, userId: Id<"users">, type: string) {
     const now = Date.now();
     const today = new Date(now).toISOString().split("T")[0];
 
     const existing = await ctx.db
       .query("streaks")
-      .withIndex("by_user_type", q => q.eq("userId", user._id).eq("type", args.type))
+      .withIndex("by_user_type", q => q.eq("userId", userId).eq("type", type))
       .unique();
 
     if (existing) {
@@ -42,14 +48,14 @@ export const updateStreak = mutation({
       });
 
       if (newCount >= 7 || newCount >= 30 || newCount >= 100) {
-        await checkStreakAchievement(ctx, user._id, args.type, newCount);
+        await checkStreakAchievement(ctx, userId, type, newCount);
       }
 
       return { ...existing, currentCount: newCount, longestCount, lastActivityDate: today };
     } else {
       const id = await ctx.db.insert("streaks", {
-        userId: user._id,
-        type: args.type,
+        userId: userId,
+        type: type,
         currentCount: 1,
         longestCount: 1,
         lastActivityDate: today,
@@ -58,8 +64,7 @@ export const updateStreak = mutation({
       });
       return await ctx.db.get(id);
     }
-  },
-});
+}
 
 async function checkStreakAchievement(ctx: GenericMutationCtx<DataModel>, userId: Id<"users">, type: string, count: number) {
   const milestones = [

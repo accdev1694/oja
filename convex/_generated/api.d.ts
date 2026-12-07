@@ -28,7 +28,6 @@ import type * as admin_webhooks from "../admin/webhooks.js";
 import type * as ai from "../ai.js";
 import type * as aiUsage from "../aiUsage.js";
 import type * as ai_health from "../ai/health.js";
-
 import type * as ai_imageData from "../ai/imageData.js";
 import type * as ai_pricePrompt from "../ai/pricePrompt.js";
 import type * as ai_index from "../ai/index.js";
@@ -100,6 +99,7 @@ import type * as lib_matching_types from "../lib/matching/types.js";
 import type * as lib_priceBracketMatcher from "../lib/priceBracketMatcher.js";
 import type * as lib_priceResolver from "../lib/priceResolver.js";
 import type * as lib_priceValidator from "../lib/priceValidator.js";
+import type * as lib_receiptPrice from "../lib/receiptPrice.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
 import type * as lib_receiptHelpers from "../lib/receiptHelpers.js";
 import type * as lib_receiptValidation from "../lib/receiptValidation.js";
@@ -213,6 +213,10 @@ import type * as receipts_award from "../receipts/award.js";
 import type * as receipts_adminEdit from "../receipts/adminEdit.js";
 import type * as receipts_readLines from "../receipts/readLines.js";
 import type * as receipts_share from "../receipts/share.js";
+import type * as receipts_backfill from "../receipts/backfill.js";
+import type * as receipts_history from "../receipts/history.js";
+import type * as receipts_learn from "../receipts/learn.js";
+import type * as itemMatching_process from "../itemMatching/process.js";
 import type * as lib_backtestScore from "../lib/backtestScore.js";
 import type * as lib_priceAnchors from "../lib/priceAnchors.js";
 import type * as lib_priceSighting from "../lib/priceSighting.js";
@@ -305,7 +309,6 @@ declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   aiUsage: typeof aiUsage;
   "ai/health": typeof ai_health;
-
   "ai/imageData": typeof ai_imageData;
   "ai/pricePrompt": typeof ai_pricePrompt;
   "ai/index": typeof ai_index;
@@ -377,6 +380,7 @@ declare const fullApi: ApiFromModules<{
   "lib/priceBracketMatcher": typeof lib_priceBracketMatcher;
   "lib/priceResolver": typeof lib_priceResolver;
   "lib/priceValidator": typeof lib_priceValidator;
+  "lib/receiptPrice": typeof lib_receiptPrice;
   "lib/rateLimit": typeof lib_rateLimit;
   "lib/receiptHelpers": typeof lib_receiptHelpers;
   "lib/receiptValidation": typeof lib_receiptValidation;
@@ -490,6 +494,10 @@ declare const fullApi: ApiFromModules<{
   "receipts/adminEdit": typeof receipts_adminEdit;
   "receipts/readLines": typeof receipts_readLines;
   "receipts/share": typeof receipts_share;
+  "receipts/backfill": typeof receipts_backfill;
+  "receipts/history": typeof receipts_history;
+  "receipts/learn": typeof receipts_learn;
+  "itemMatching/process": typeof itemMatching_process;
   "lib/backtestScore": typeof lib_backtestScore;
   "lib/priceAnchors": typeof lib_priceAnchors;
   "lib/priceSighting": typeof lib_priceSighting;

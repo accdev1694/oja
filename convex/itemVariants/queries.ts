@@ -6,6 +6,7 @@ import {
   getUnitLabel,
 } from "../lib/sizeUtils";
 import { resolvePrice } from "../lib/priceResolver";
+import { storeKey } from "../lib/receiptPrice";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 
 // Count-like suffixes that all represent the same "X units" concept
@@ -65,6 +66,7 @@ export const getWithPrices = query({
   args: {
     baseItem: v.string(),
     storeName: v.optional(v.string()),
+    // Sent by installed builds and ignored
     userId: v.optional(v.id("users")),
   },
   handler: async (ctx, args) => {
@@ -77,144 +79,28 @@ export const getWithPrices = query({
 
     if (variants.length === 0) return [];
 
-    // Resolve user region for crowdsourced price filtering
-    let userRegion = "UK";
-    if (args.userId) {
-      const user = await ctx.db.get(args.userId);
-      if (user) {
-        userRegion = user.postcodePrefix || user.country || "UK";
-      }
-    }
+    // Whose receipts count as "yours" comes from the sign-in, never from the caller
+    const identity = await ctx.auth.getUserIdentity();
+    const user = identity
+      ? await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique()
+      : null;
+    const userRegion = user?.postcodePrefix || user?.country || "UK";
 
-    // Layer 1: Personal priceHistory (if userId provided) - single batch query
-    let personalHistory: {
-      normalizedName: string;
-      size?: string;
-      unit?: string;
-      unitPrice: number;
-      storeName: string;
-      purchaseDate: number;
-    }[] = [];
-
-    if (args.userId) {
-      personalHistory = await ctx.db
-        .query("priceHistory")
-        .withIndex("by_user_item", (q) =>
-          q.eq("userId", args.userId!).eq("normalizedName", normalizedBase)
-        )
-        .collect();
-    }
-
-    // Layer 2: Batch fetch currentPrices for this item (single query instead of N)
-    const allCurrentPrices = await ctx.db
-      .query("currentPrices")
-      .withIndex("by_item", (q) => q.eq("normalizedName", normalizedBase))
-      .collect();
-
-    // For each variant, look up the best price via cascade (in-memory)
-    const results = variants.map((variant) => {
-      let bestPrice: number | null = null;
-      let bestStore: string | null = null;
-      let reportCount = 0;
-      let priceSource: "personal" | "crowdsourced" | "ai" = "ai";
-
-      // Layer 1: Personal priceHistory -- most recent matching entry
-      // Fix L1: Use AND for precise size+unit matching
-      if (personalHistory.length > 0) {
-        const matching = personalHistory
-          .filter((h) => h.size === variant.size && h.unit === variant.unit)
-          .sort((a, b) => b.purchaseDate - a.purchaseDate);
-
-        if (matching.length > 0) {
-          bestPrice = matching[0].unitPrice;
-          bestStore = matching[0].storeName;
-          reportCount = matching.length;
-          priceSource = "personal";
-        }
-      }
-
-      // Layer 2: Crowdsourced currentPrices (region-aware 4-tier priority)
-      if (bestPrice === null) {
-        const variantPrices = allCurrentPrices.filter(
-          (p) =>
-            p.reportCount > 0 &&
-            (p.variantName === variant.variantName || p.size === variant.size)
-        );
-
-        if (variantPrices.length > 0) {
-          const normalizedStore = args.storeName?.toLowerCase().trim();
-          let crowdMatch;
-
-          // Priority 1: Store + Region
-          if (normalizedStore && userRegion) {
-            crowdMatch = variantPrices.find(
-              (p) =>
-                (p.storeName?.toLowerCase() === normalizedStore ||
-                  p.normalizedStoreId === normalizedStore) &&
-                p.region === userRegion
-            );
-          }
-
-          // Priority 2: Store (any region) — pick highest reportCount
-          if (!crowdMatch && normalizedStore) {
-            const storeMatches = variantPrices.filter(
-              (p) =>
-                p.storeName?.toLowerCase() === normalizedStore ||
-                p.normalizedStoreId === normalizedStore
-            );
-            if (storeMatches.length > 0) {
-              crowdMatch = storeMatches.sort(
-                (a, b) => b.reportCount - a.reportCount
-              )[0];
-            }
-          }
-
-          // Priority 3: Region (any store)
-          if (!crowdMatch && userRegion) {
-            crowdMatch = variantPrices.find(
-              (p) => p.region === userRegion
-            );
-          }
-
-          // Priority 4: Most-reported entry (most representative)
-          if (!crowdMatch) {
-            crowdMatch = [...variantPrices].sort(
-              (a, b) => b.reportCount - a.reportCount
-            )[0];
-          }
-
-          if (crowdMatch) {
-            bestPrice = crowdMatch.averagePrice ?? crowdMatch.unitPrice;
-            bestStore = crowdMatch.storeName;
-            reportCount = crowdMatch.reportCount;
-            priceSource = "crowdsourced";
-          }
-        }
-      }
-
-      // Layer 3: AI-estimated price from the variant itself
-      if (bestPrice === null && variant.estimatedPrice != null) {
-        bestPrice = variant.estimatedPrice;
-        priceSource = "ai";
-        reportCount = 0;
-      }
-
-      // M2: Emergency fallback - ensure zero-blank-price
-      if (bestPrice === null) {
-        const emergency = getEmergencyPriceEstimate(variant.variantName || args.baseItem, variant.category);
-        bestPrice = emergency.price;
-        priceSource = "ai";
-        reportCount = 0;
-      }
-
+    const results = await Promise.all(variants.map(async (variant) => {
+      const found = await resolvePrice(
+        ctx, normalizedBase, variant.size, variant.unit, variant.variantName,
+        storeKey(args.storeName), user?._id, variant.estimatedPrice, userRegion
+      );
+      // Zero-blank-price
+      const price = found.price ?? getEmergencyPriceEstimate(variant.variantName || args.baseItem, variant.category).price;
       return {
         ...variant,
-        price: bestPrice,
-        storeName: bestStore,
-        reportCount,
-        priceSource,
+        price,
+        storeName: found.storeName,
+        reportCount: found.reportCount,
+        priceSource: found.priceSource,
       };
-    });
+    }));
 
     // Sort by commonality (most common first), then by price
     return results.sort((a, b) => {

@@ -7,13 +7,9 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import {
-  matchReceiptItems,
-  learnMapping,
-  type ReceiptItem,
-  type CandidateItem,
-} from "../lib/itemMatcher";
+import { learnMapping } from "../lib/itemMatcher";
 import { mappingStore } from "../receipts/trust";
+import { matchReceipt } from "./process";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mutations
@@ -42,154 +38,8 @@ export const processReceiptMatching = mutation({
       throw new Error("Receipt not found or unauthorized");
     }
 
-    const storeId = receipt.normalizedStoreId || "unknown";
-
-    // Build candidate list from user's active lists and recent pantry items
-    const candidates: CandidateItem[] = [];
-
-    // Get items from active/shopping lists at same store
-    const activeLists = await ctx.db
-      .query("shoppingLists")
-      .withIndex("by_user_status", (q) =>
-        q.eq("userId", user._id).eq("status", "active")
-      )
-      .collect();
-
-
-    const relevantLists = activeLists.filter(
-      (l) => !l.normalizedStoreId || l.normalizedStoreId === storeId
-    );
-
-    for (const list of relevantLists) {
-      const listItems = await ctx.db
-        .query("listItems")
-        .withIndex("by_list", (q) => q.eq("listId", list._id))
-        .collect();
-
-      for (const item of listItems) {
-        if (!item.isChecked) {
-          candidates.push({
-            id: item._id,
-            type: "list_item",
-            name: item.name,
-            category: item.category,
-            estimatedPrice: item.estimatedPrice,
-          });
-        }
-      }
-    }
-
-    // Get recent pantry items
-    const pantryItems = await ctx.db
-      .query("pantryItems")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .take(100);
-
-    for (const item of pantryItems) {
-      candidates.push({
-        id: item._id,
-        type: "pantry_item",
-        name: item.name,
-        category: item.category,
-        estimatedPrice: item.lastPrice,
-      });
-    }
-
-    // Convert receipt items
-    const receiptItems: ReceiptItem[] = receipt.items.map((item) => ({
-      name: item.name,
-      unitPrice: item.unitPrice,
-      quantity: item.quantity,
-      category: item.category,
-    }));
-
-    // Run matching
-    const { matched, unmatched } = await matchReceiptItems(
-      ctx,
-      receiptItems,
-      candidates,
-      storeId
-    );
-
-    // Create pending matches for unmatched items
-    const now = Date.now();
-    let pendingCount = 0;
-
-    for (const result of unmatched) {
-      // Check if we already have a pending match for this receipt item
-      const existing = await ctx.db
-        .query("pendingItemMatches")
-        .withIndex("by_receipt", (q) => q.eq("receiptId", args.receiptId))
-        .filter((q) =>
-          q.eq(q.field("receiptItemName"), result.receiptItem.name)
-        )
-        .first();
-
-      if (existing) continue;
-
-      await ctx.db.insert("pendingItemMatches", {
-        userId: user._id,
-        receiptId: args.receiptId,
-        receiptItemName: result.receiptItem.name,
-        receiptItemPrice: result.receiptItem.unitPrice,
-        receiptItemQuantity: result.receiptItem.quantity,
-        candidateMatches: result.allCandidates.slice(0, 5).map((c) => ({
-          listItemId: c.candidate.type === "list_item"
-            ? (c.candidate.id as Id<"listItems">)
-            : undefined,
-          pantryItemId: c.candidate.type === "pantry_item"
-            ? (c.candidate.id as Id<"pantryItems">)
-            : undefined,
-          scannedProductName: c.candidate.name,
-          matchScore: c.score,
-          matchReason: c.reasons.join(", "),
-        })),
-        status: "pending",
-        createdAt: now,
-      });
-
-      pendingCount++;
-    }
-
-    // Auto-apply high-confidence matches
-    let autoMatched = 0;
-    for (const result of matched) {
-      if (result.bestMatch) {
-        // Learn this mapping for future use
-        const shop = mappingStore(receipt, result.receiptItem.name, result.receiptItem.unitPrice);
-        if (shop) {
-          await learnMapping(
-            ctx,
-            shop,
-            result.receiptItem.name,
-            result.bestMatch.name,
-            result.bestMatch.category,
-            result.receiptItem.unitPrice,
-            user._id
-          );
-        }
-
-        // Update the matched item's price if it's a list item
-        if (result.bestMatch.type === "list_item") {
-          const matchedItemId = ctx.db.normalizeId("listItems", result.bestMatch.id as string);
-          if (matchedItemId) {
-            await ctx.db.patch(matchedItemId, {
-              estimatedPrice: result.receiptItem.unitPrice,
-              priceSource: "personal",
-              priceConfidence: 0.95,
-              updatedAt: now,
-            });
-            autoMatched++;
-          }
-        }
-      }
-    }
-
-    return {
-      autoMatched,
-      pendingCount,
-      totalReceiptItems: receiptItems.length,
-    };
+    // The server teaches the mappings when the receipt is first learned
+    return await matchReceipt(ctx, user._id, receipt, !receipt.learnedAt);
   },
 });
 

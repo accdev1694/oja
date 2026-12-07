@@ -12,6 +12,7 @@ import { cleanItemForStorage } from "../lib/itemNameParser";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { resolveCategory } from "../lib/priceKeywords";
 import { listSourceFromPantry } from "../lib/priceSource";
+import { preferReceipt, receiptPrice, Priced } from "../lib/receiptPrice";
 import { enrichGlobalFromProductScan } from "../lib/globalEnrichment";
 import { Id } from "../_generated/dataModel";
 
@@ -41,6 +42,8 @@ export const addBatchFromScan = mutation({
     const now = Date.now();
     let added = 0;
     let bumped = 0;
+    const list = await ctx.db.get(args.listId);
+    const store = list?.normalizedStoreId ?? list?.storeName;
 
     for (const item of args.items) {
       const existing = await findDuplicateListItem(ctx, args.listId, item.name, item.size);
@@ -52,9 +55,15 @@ export const addBatchFromScan = mutation({
         const category = resolveCategory(cleaned.name, item.category) ?? item.category;
 
         // Zero-blank-price: fallback to emergency estimate when scan has no price
-        let finalPrice = item.estimatedPrice;
-        let priceSource = item.priceSource ?? "ai";
-        let priceConfidence = priceSource === "manual" ? 0.95 : priceSource === "ai" ? 0.5 : 0.8;
+        let { price: finalPrice, source: priceSource = "ai", confidence: priceConfidence }: Priced = await preferReceipt(
+          ctx,
+          {
+            price: item.estimatedPrice,
+            source: item.priceSource ?? "ai",
+            confidence: item.priceSource === "manual" ? 0.95 : item.priceSource && item.priceSource !== "ai" ? 0.8 : 0.5,
+          },
+          { ...cleaned, store, userId: user._id }
+        );
         if (finalPrice === undefined) {
           const emergency = getEmergencyPriceEstimate(cleaned.name, category);
           finalPrice = emergency.price;
@@ -110,10 +119,10 @@ export const addItemMidShop = mutation({
     let priceSource: "personal" | "crowdsourced" | "ai" | "manual" = "manual";
     let priceConfidence = 0.95;
     if (finalPrice === undefined) {
-      const emergency = getEmergencyPriceEstimate(cleaned.name, undefined);
-      finalPrice = emergency.price;
-      priceSource = "ai";
-      priceConfidence = 0.3;
+      const found = await receiptPrice(ctx, { ...cleaned, store: args.storeId ?? args.storeName, userId: user._id });
+      finalPrice = found?.price ?? getEmergencyPriceEstimate(cleaned.name, undefined).price;
+      priceSource = found?.source ?? "ai";
+      priceConfidence = found?.confidence ?? 0.3;
     }
 
     const itemId = await ctx.db.insert("listItems", {
@@ -157,6 +166,8 @@ export const addFromPantryBulk = mutation({
 
     let added = 0;
     const now = Date.now();
+    const list = await ctx.db.get(args.listId);
+    const store = list?.normalizedStoreId ?? list?.storeName;
 
     for (const pid of args.pantryItemIds) {
       const pantryItem = await ctx.db.get(pid);
@@ -168,9 +179,12 @@ export const addFromPantryBulk = mutation({
       const cleaned = cleanItemForStorage(pantryItem.name, pantryItem.defaultSize, pantryItem.defaultUnit);
 
       // Zero-blank-price: fallback to emergency estimate when pantry has no price
-      let estimatedPrice = pantryItem.lastPrice;
-      let priceSource = listSourceFromPantry(pantryItem.priceSource);
-      let priceConfidence = priceSource === "ai" ? 0.5 : 0.8;
+      const carried = listSourceFromPantry(pantryItem.priceSource);
+      let { price: estimatedPrice, source: priceSource = carried, confidence: priceConfidence }: Priced = await preferReceipt(
+        ctx,
+        { price: pantryItem.lastPrice, source: carried, confidence: carried === "ai" ? 0.5 : 0.8 },
+        { ...cleaned, store, userId: user._id }
+      );
       if (estimatedPrice === undefined) {
         const emergency = getEmergencyPriceEstimate(cleaned.name, pantryItem.category);
         estimatedPrice = emergency.price;
