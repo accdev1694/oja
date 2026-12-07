@@ -29,7 +29,7 @@ function fakeDb(seed: Record<string, Row[]>) {
     patch: async (id: string, value: object) => { Object.assign(all().find((row) => row._id === id) as Row, value); },
     delete: async (id: string) => { for (const key of Object.keys(tables)) tables[key] = tables[key].filter((row) => row._id !== id); },
   };
-  return { tables, ctx: { db, auth: { getUserIdentity: async () => ({ subject: "clerk" }) } } };
+  return { tables, ctx: { db, scheduler: { runAfter: async () => undefined }, auth: { getUserIdentity: async () => ({ subject: "clerk" }) } } };
 }
 
 const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);

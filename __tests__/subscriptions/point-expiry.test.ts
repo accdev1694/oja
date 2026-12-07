@@ -84,11 +84,13 @@ describe("Point Expiry", () => {
     });
 
     it("should return false for exactly 12 months old", () => {
+      // One reading of the clock: two calls can straddle a millisecond and flip the answer
+      const now = Date.now();
       const tx: PointTransaction = {
         userId: "user_1", type: "earned", amount: 50,
-        createdAt: Date.now() - TWELVE_MONTHS_MS,
+        createdAt: now - TWELVE_MONTHS_MS,
       };
-      expect(isExpirable(tx, Date.now())).toBe(false);
+      expect(isExpirable(tx, now)).toBe(false);
     });
   });
 
