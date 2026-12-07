@@ -23,17 +23,20 @@ interface Product {
 }
 
 /**
- * Strict on purpose: a wrong "real" price is worse than a guess. The same words in
- * any order, the brand included, and the same printed size. Loose goods have no
- * size, so a per-kilo rate is never offered as the price of an item.
+ * The same words in any order, the brand included. A line printed with another
+ * size is a different product; one with no size counts as this item's price.
  */
 function isSameProduct(scan: Product, row: { itemName: string; size?: string; unit?: string }) {
   const size = sizeLabel(row.size, row.unit);
-  if (!scan.size || !size || !isSameSize(scan.size, size)) return false;
+  if (size && (!scan.size || !isSameSize(scan.size, size))) return false;
   // A size printed in the name must agree with the size scanned
-  if (row.itemName.match(SIZE_IN_NAME)?.some((named) => !isSameSize(scan.size!, named))) return false;
+  const named = row.itemName.match(SIZE_IN_NAME);
+  if (named?.some((n) => !scan.size || !isSameSize(scan.size, n))) return false;
   return productWords(row.itemName) === productWords(`${scan.name} ${scan.brand ?? ""}`);
 }
+
+/** A line printed with this size is a better match than one with none. */
+const sized = (row: { size?: string; unit?: string }) => (sizeLabel(row.size, row.unit) ? 1 : 0);
 
 export const find = internalQuery({
   args: { clerkId: v.string(), name: v.string(), brand: v.optional(v.string()), size: v.optional(v.string()) },
@@ -45,7 +48,7 @@ export const find = internalQuery({
     const own = await ctx.db.query("priceHistory").withIndex("by_user", (q) => q.eq("userId", user._id)).order("desc").take(RECENT);
     const paid = own
       .filter((row) => row.unitPrice > 0 && isSameProduct(scan, row))
-      .sort((a, b) => b.purchaseDate - a.purchaseDate)[0];
+      .sort((a, b) => sized(b) - sized(a) || b.purchaseDate - a.purchaseDate)[0];
     if (paid) return { price: paid.unitPrice, source: "personal" };
 
     // Otherwise the latest price from anyone's receipt. Rows with no reports are estimates
@@ -55,7 +58,7 @@ export const find = internalQuery({
     }
     const seen = shared
       .filter((row) => row.reportCount > 0 && row.unitPrice > 0 && isSameProduct(scan, row))
-      .sort((a, b) => b.lastSeenDate - a.lastSeenDate)[0];
+      .sort((a, b) => sized(b) - sized(a) || b.lastSeenDate - a.lastSeenDate)[0];
     return seen ? { price: seen.unitPrice, source: "crowdsourced" } : null;
   },
 });

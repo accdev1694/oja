@@ -584,3 +584,15 @@ describe("Item Name Parser", () => {
     });
   });
 });
+
+describe("pint sizes", () => {
+  it("drops a pint size no carton comes in", () => {
+    expect(isValidSize("43pint", "pint")).toBe(false);
+    expect(cleanItemForStorage("Semi Skimmed Milk", "43pint", "pint").size).toBeUndefined();
+  });
+
+  it("keeps the usual ones", () => {
+    expect(isValidSize("4 pints", "pint")).toBe(true);
+    expect(isValidSize("6pt", "pt")).toBe(true);
+  });
+});

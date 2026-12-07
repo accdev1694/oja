@@ -141,6 +141,33 @@ function tokenOverlapSimilarity(norm1: string, norm2: string): number {
  *
  * Returns true if the items are duplicates.
  */
+/** `short` spelled out of `long`'s letters in order, as tills write "chkn". */
+function isAbbreviation(short: string, long: string): boolean {
+  let at = 0;
+  for (const letter of long) if (letter === short[at]) at++;
+  return at === short.length && long.length - short.length >= 2;
+}
+
+/**
+ * Two names alike except for one word that is a different word, not a typo:
+ * "milk chocolate" and "mint chocolate".
+ */
+export function hasWordClash(name1: string, name2: string): boolean {
+  const first = normalizeItemName(name1).split(/\s+/);
+  const second = normalizeItemName(name2).split(/\s+/);
+  if (first.length !== second.length || first.length < 2) return false;
+  const differing = first.flatMap((word, i) => (word === second[i] ? [] : [[word, second[i]]]));
+  if (differing.length !== 1) return false;
+  const [short, long] = [...differing[0]].sort((a, b) => a.length - b.length);
+  if (short.length < 3 || /\d/.test(short + long)) return false;
+  if (long.startsWith(short) || isAbbreviation(short, long)) return false;
+  // Two letters swapped round is a typo
+  if ([...short].sort().join("") === [...long].sort().join("")) return false;
+  // "brocolli" is mostly "broccoli"; "mint" is only half of "milk"
+  const edits = levenshteinDistance(short, long);
+  return edits >= 2 && edits / long.length >= 0.4;
+}
+
 export function isDuplicateItemName(name1: string, name2: string): boolean {
   const norm1 = normalizeItemName(name1);
   const norm2 = normalizeItemName(name2);
@@ -151,7 +178,7 @@ export function isDuplicateItemName(name1: string, name2: string): boolean {
   if (norm1 === norm2) return true;
 
   // "Oat milk" and "whole milk" are different products however alike they look
-  if (hasQualifierConflict(name1, name2)) return false;
+  if (hasQualifierConflict(name1, name2) || hasWordClash(name1, name2)) return false;
 
   // Substring containment (e.g. "chicken breast" vs "chicken breasts" after normalize)
   // Only if the shorter string is meaningful (> 3 chars)

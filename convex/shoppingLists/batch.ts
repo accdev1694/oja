@@ -3,7 +3,7 @@ import { mutation } from "../_generated/server";
 import { requireUser, getNextListNumber } from "./helpers";
 import { canCreateList } from "../lib/featureGating";
 import { trackActivity } from "../lib/analytics";
-import { resolveVariantWithPrice, PriceSource } from "../lib/priceResolver";
+import { preferReceipt, Priced } from "../lib/receiptPrice";
 import { deduplicateItems, ListItemInput } from "../lib/itemDeduplicator";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { cleanItemForStorage } from "../lib/itemNameParser";
@@ -49,7 +49,7 @@ export const createFromMultipleLists = mutation({
           size: i.size,
           unit: i.unit,
           estimatedPrice: i.estimatedPrice,
-          priceSource: i.priceSource,
+          priceSource: i.priceOverride ? ("manual" as const) : i.priceSource,
         })),
       });
     }
@@ -73,20 +73,12 @@ export const createFromMultipleLists = mutation({
     await trackActivity(ctx, user._id, "create_list", { listId: newListId, name: args.newListName });
 
     for (const item of result.items) {
-      let price = item.estimatedPrice;
-      let source: PriceSource | "manual" = item.priceSource ?? "ai";
-      let confidence = source === "ai" ? 0.5 : 1.0;
-
-      try {
-        const variantResult = await resolveVariantWithPrice(ctx, item.name, primaryStoreId || "", user._id);
-        if (variantResult && variantResult.price !== null) {
-          price = variantResult.price;
-          source = variantResult.priceSource;
-          confidence = variantResult.confidence;
-        }
-      } catch (err) {
-        console.warn(`[createFromMultipleLists] Could not refresh price for ${item.name}:`, err);
-      }
+      const carried = item.priceSource ?? "ai";
+      let { price, source = carried, confidence }: Priced = await preferReceipt(
+        ctx,
+        { price: item.estimatedPrice, source: carried, confidence: carried === "ai" ? 0.5 : 1.0 },
+        { name: item.name, size: item.size, unit: item.unit, store: primaryStoreId ?? primaryStoreName, userId: user._id }
+      );
 
       // Re-clean on batch copy — source lists may contain rows with
       // bare-number sizes ("250" + "g") from before canonicalisation. Rule #13.

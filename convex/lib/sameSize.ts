@@ -22,3 +22,33 @@ export function isSameSize(a: string, b: string): boolean {
     Math.abs(first.normalizedValue - second.normalizedValue) <= first.normalizedValue * 0.01
   );
 }
+
+/**
+ * Whether a receipt price may stand for a wanted size. A line with no size
+ * counts as the item's price; a different size never does.
+ */
+export function sizeFit(
+  size: string | undefined,
+  unit: string | undefined,
+  row: { size?: string; unit?: string }
+): "exact" | "unsized" | "wrong" {
+  const wanted = sizeLabel(size, unit);
+  const given = sizeLabel(row.size, row.unit);
+  if (!given) return wanted ? "unsized" : "exact";
+  if (!wanted) return "unsized";
+  // The same figure in another unit ("500ml" as grams) is a different size
+  const plain = (u: string) => u.toLowerCase().replace(/^(pints|pt)$/, "pint").replace(/^pk$/, "pack");
+  const clash = !!unit && !!row.unit && plain(unit) !== plain(row.unit) && size === row.size;
+  return !clash && isSameSize(wanted, given) ? "exact" : "wrong";
+}
+
+/** Exact sizes where there are any, otherwise the lines that named none. */
+export function closestSizes<T extends { size?: string; unit?: string }>(
+  size: string | undefined,
+  unit: string | undefined,
+  rows: T[]
+): T[] {
+  const usable = rows.filter((row) => sizeFit(size, unit, row) !== "wrong");
+  const exact = usable.filter((row) => sizeFit(size, unit, row) === "exact");
+  return exact.length > 0 ? exact : usable;
+}

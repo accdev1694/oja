@@ -11,7 +11,7 @@ import { toGroceryTitleCase } from "../lib/titleCase";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { cleanItemForStorage } from "../lib/itemNameParser";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
-import { resolveVariantWithPrice } from "../lib/priceResolver";
+import { preferReceipt, Priced } from "../lib/receiptPrice";
 
 export const createFromReceipt = mutation({
   args: {
@@ -151,21 +151,15 @@ export const createFromTemplate = mutation({
     await trackActivity(ctx, user._id, "create_list", { listId: newListId, name: args.newListName });
 
     for (const item of sourceItems) {
-      let price = item.estimatedPrice;
-      let source = item.priceSource;
-      let confidence = item.priceConfidence;
-
-      try {
-        const storeId = sourceList.normalizedStoreId || sourceList.storeName || "";
-        const variantResult = await resolveVariantWithPrice(ctx, item.name, storeId, user._id);
-        if (variantResult && variantResult.price !== null) {
-          price = variantResult.price;
-          source = variantResult.priceSource;
-          confidence = variantResult.confidence;
+      const carried = item.priceSource ?? (item.priceOverride ? ("manual" as const) : undefined);
+      let { price, source, confidence }: Priced = await preferReceipt(
+        ctx,
+        { price: item.estimatedPrice, source: carried, confidence: item.priceConfidence },
+        {
+          name: item.name, size: item.size, unit: item.unit,
+          store: sourceList.normalizedStoreId ?? sourceList.storeName, userId: user._id,
         }
-      } catch (err) {
-        console.warn(`[createFromTemplate] Could not refresh price for ${item.name}:`, err);
-      }
+      );
 
       // Re-clean on template copy. Source rows may predate canonicalisation
       // (e.g. size="250" + unit="g" from an older list), so we run them
@@ -177,7 +171,7 @@ export const createFromTemplate = mutation({
         source = "ai";
         confidence = 0.3;
       }
-      source = source ?? (item.priceOverride ? "manual" : "ai");
+      source = source ?? "ai";
       await ctx.db.insert("listItems", {
         listId: newListId,
         userId: user._id,

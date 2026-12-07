@@ -12,6 +12,7 @@ import { getUserListPermissions } from "../partners";
 import { resolveVariantWithPrice } from "../lib/priceResolver";
 import { isValidSize as isSizeValid, cleanItemForStorage } from "../lib/itemNameParser";
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
+import { preferReceipt, receiptPrice } from "../lib/receiptPrice";
 import { isSameSize, sizeLabel } from "../lib/sameSize";
 import { Id } from "../_generated/dataModel";
 
@@ -29,9 +30,7 @@ export const refreshListPrices = mutation({
       .withIndex("by_list", (q) => q.eq("listId", args.listId))
       .collect();
 
-    const storeName = list.storeName;
-    const normalizedStoreId = list.normalizedStoreId;
-    const userRegion = user.postcodePrefix || user.country || "UK";
+    const store = list.normalizedStoreId ?? list.storeName;
 
     // Filter to items that need price refresh
     // A price the user typed is theirs: never replace it
@@ -43,71 +42,20 @@ export const refreshListPrices = mutation({
       return { updated: 0, total: items.length, withoutPriceData: 0, changes: emptyChanges };
     }
 
-    // Batch fetch: user's priceHistory for all item names (single query)
-    const allPersonalHistory = await ctx.db
-      .query("priceHistory")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
-
-    // Index personal history by normalized name for O(1) lookup
-    const personalHistoryByName = new Map<string, typeof allPersonalHistory>();
-    for (const ph of allPersonalHistory) {
-      const existing = personalHistoryByName.get(ph.normalizedName) || [];
-      existing.push(ph);
-      personalHistoryByName.set(ph.normalizedName, existing);
-    }
-
-    // Batch fetch: currentPrices for this store (single query if store specified)
-    const storePrices = storeName
-      ? await ctx.db
-          .query("currentPrices")
-          .withIndex("by_store", (q) => q.eq("storeName", storeName))
-          .collect()
-      : [];
-
-    // Index store prices by normalized name
-    const storePricesByName = new Map<string, typeof storePrices>();
-    for (const sp of storePrices) {
-      const existing = storePricesByName.get(sp.normalizedName) || [];
-      existing.push(sp);
-      storePricesByName.set(sp.normalizedName, existing);
-    }
-
     let updated = 0;
     let withoutPriceData = 0;
     const now = Date.now();
     const changes: { name: string; oldPrice?: number; newPrice: number }[] = [];
 
     for (const item of refreshableItems) {
-      const normalizedItemName = item.name.toLowerCase().trim();
-      let newPrice: number | undefined;
-      let newSource: "personal" | "crowdsourced" | "ai" | "manual" | undefined;
-      let newConfidence: number | undefined;
-
-      // Layer 1: Personal history (in-memory lookup)
-      const personalEntries = personalHistoryByName.get(normalizedItemName) || [];
-      if (personalEntries.length > 0) {
-        const sorted = [...personalEntries].sort((a, b) => b.purchaseDate - a.purchaseDate);
-        newPrice = sorted[0].unitPrice;
-        newSource = "personal";
-        newConfidence = 0.9;
-      }
-
-      // Layer 2: Crowdsourced from store (in-memory lookup)
-      if (newPrice === undefined && storeName) {
-        const storeEntries = storePricesByName.get(normalizedItemName) || [];
-        // Prefer region match, then any
-        const regionMatch = storeEntries.find(sp => sp.region === userRegion);
-        const storePrice = regionMatch || storeEntries[0];
-        if (storePrice) {
-          newPrice = storePrice.unitPrice;
-          newSource = "crowdsourced";
-          newConfidence = storePrice.confidence;
-        }
-      }
+      // This shop's receipt, otherwise anyone's receipt from anywhere
+      const found = await receiptPrice(ctx, { name: item.name, size: item.size, unit: item.unit, store, userId: user._id });
+      let newPrice: number | undefined = found?.price;
+      let newSource: "personal" | "crowdsourced" | "ai" | "manual" | undefined = found?.source;
+      let newConfidence: number | undefined = found?.confidence;
 
       // Layer 3: Emergency fallback - zero-blank-price policy
-      // Apply if Layers 1+2 failed AND item has no price or only an earlier
+      // Apply if no receipt has it AND item has no price or only an earlier
       // rough estimate (never overwrite a better, higher-confidence AI price)
       if (newPrice === undefined) withoutPriceData++;
       const isRoughEstimate = item.priceSource === "ai" && (item.priceConfidence ?? 0) <= 0.3;
@@ -167,6 +115,15 @@ export const applyHealthSwap = mutation({
     let estimatedPrice = variantResult?.price ?? undefined;
     let priceSource = variantResult?.priceSource ?? "ai";
     let priceConfidence = variantResult?.confidence ?? 0.5;
+
+    const paid = await preferReceipt(
+      ctx,
+      { price: estimatedPrice, source: priceSource, confidence: priceConfidence },
+      { name: args.suggestedName, size, unit, store: list.normalizedStoreId ?? list.storeName, userId: user._id }
+    );
+    estimatedPrice = paid.price;
+    priceSource = paid.source === "manual" || !paid.source ? priceSource : paid.source;
+    priceConfidence = paid.confidence ?? priceConfidence;
 
     if (estimatedPrice === undefined || !isSizeValid(size, unit)) {
       const emergency = getEmergencyPriceEstimate(args.suggestedName, category);

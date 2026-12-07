@@ -22,6 +22,7 @@ jest.mock("../../convex/partners", () => ({
 
 jest.mock("../../convex/lib/priceResolver", () => ({
   resolveVariantWithPrice: jest.fn().mockResolvedValue(null),
+  resolvePrice: jest.fn().mockResolvedValue({ price: null, priceSource: "ai", confidence: 0 }),
 }));
 
 const mockRateLimitCheck = jest.fn();
@@ -127,7 +128,7 @@ describe("listItems mutations", () => {
 
       // Existing duplicate in list
       mockCtx.db.collect.mockResolvedValueOnce([
-        { _id: "existing_item1", name: "Milk", quantity: 1, isChecked: false }
+        { _id: "existing_item1", name: "Milk", size: "2 pints", unit: "pint", quantity: 1, isChecked: false }
       ]);
 
       const result = await (create as unknown as (ctx: MockListItemCtx, args: Record<string, unknown>) => Promise<{ status: string; itemId: string }>)(mockCtx, {
@@ -152,9 +153,9 @@ describe("listItems mutations", () => {
       // Pantry lookup (no match)
       mockCtx.db.collect.mockResolvedValueOnce([]);
 
-      // Mock item must have no size so isDuplicateItem matches (both sizes undefined)
+      // The new item takes the usual milk size, so the existing one carries it too
       mockCtx.db.collect.mockResolvedValueOnce([
-        { _id: "existing_item1", name: "Milk", quantity: 1, isChecked: false }
+        { _id: "existing_item1", name: "Milk", size: "2 pints", unit: "pint", quantity: 1, isChecked: false }
       ]);
 
       const result = await (create as unknown as (ctx: MockListItemCtx, args: Record<string, unknown>) => Promise<{ status: string; existingItemId?: string }>)(mockCtx, {
