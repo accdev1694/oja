@@ -119,6 +119,9 @@ describe("shared price data", () => {
     expect(pricesCanBeShared({ details: {} })).toBe(true);
     expect(pricesCanBeShared({})).toBe(false);
     expect(pricesCanBeShared({ details: {}, fraudFlags: ["duplicate_hash"] })).toBe(false);
+    expect(pricesCanBeShared({ details: {}, fraudFlags: ["duplicate_receipt"] })).toBe(false);
+    expect(pricesCanBeShared({ details: {}, fraudFlags: ["possible_duplicate"] })).toBe(false);
+    expect(pricesCanBeShared({ details: {}, fraudFlags: ["rate_limited"] })).toBe(true);
   });
 
   it.each([
