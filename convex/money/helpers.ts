@@ -37,11 +37,14 @@ export async function resolveSpace(ctx: QueryCtx, userId: Id<"users">, spaceId?:
   return all.find((s) => s.space.kind === "personal")?.space ?? all[0]?.space ?? null;
 }
 
-/** Where this person's scanned receipts and shopping lists land. */
+/**
+ * Where this person's scanned receipts and shopping lists land. A joint space is
+ * only ever chosen, never assumed: joining one must not start sharing receipts.
+ */
 export async function receiptSpaceOf(ctx: QueryCtx, userId: Id<"users">) {
   const rows = await ctx.db.query("moneyMembers").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
-  const chosen = rows.find((m) => m.takesReceipts) ?? rows[0];
-  return chosen ? await ctx.db.get(chosen.spaceId) : null;
+  const chosen = rows.find((m) => m.takesReceipts);
+  return chosen ? await ctx.db.get(chosen.spaceId) : await personalOf(ctx, userId);
 }
 
 export async function profileOf(ctx: QueryCtx, spaceId: Id<"moneySpaces">) {

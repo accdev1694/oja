@@ -105,16 +105,21 @@ export function ManageModal({ space, visible, ownId, onClose }: { space: Joint |
       ))}
       <GlassButton variant="primary" onPress={makeCode}>Invite someone</GlassButton>
       {code ? <Text style={styles.code} selectable>{code}</Text> : null}
-      {ownId ? (
-        space.takesReceipts ? (
-          <>
-            <Text style={styles.hint}>Your scanned receipts and shopping lists feed this space.</Text>
-            <TextButton label="Send them back to My pockets" iconName="undo" onPress={() => run(() => setReceipts({ spaceId: ownId }), "Could not change this")} />
-          </>
-        ) : (
+      {space.takesReceipts ? (
+        <>
+          <Text style={styles.hint}>Your scanned receipts and shopping lists feed this space, where everyone in it sees them.</Text>
+          <TextButton
+            label={ownId ? "Send them back to My pockets" : "Stop sending them here"}
+            iconName="undo"
+            onPress={() => run(() => setReceipts(ownId ? { spaceId: ownId } : { spaceId, on: false }), "Could not change this")}
+          />
+        </>
+      ) : (
+        <>
+          {ownId ? null : <Text style={styles.hint}>Your scanned receipts are not shared with this space.</Text>}
           <TextButton label="Send my receipts and lists here" iconName="receipt" onPress={() => run(() => setReceipts({ spaceId }), "Could not change this")} />
-        )
-      ) : null}
+        </>
+      )}
       <View style={styles.actions}>
         <GlassButton variant="secondary" onPress={goodbye} style={styles.flex}>Leave</GlassButton>
         <GlassButton variant="primary" onPress={onClose} style={styles.flex}>Done</GlassButton>

@@ -229,3 +229,21 @@ describe("joint money spaces", () => {
     expect(mineNow.filter((m) => m.takesReceipts)).toHaveLength(1);
   });
 });
+
+describe("sharing receipts with a joint space", () => {
+  const receiptSpace = async (w: ReturnType<typeof world>, who: string) =>
+    ((await receiptSpaceOf(w.ctx as never, w.people[who] as never)) as { _id: string } | null)?._id ?? null;
+
+  it("never starts by joining, and can be switched on and off without own pockets", async () => {
+    const w = world();
+    const spaceId = await joint(w);
+    await invite(w, spaceId, "ben");
+    expect(await receiptSpace(w, "ben")).toBeNull();
+
+    w.as("ben");
+    await run(setReceiptSpace, w.ctx, { spaceId });
+    expect(await receiptSpace(w, "ben")).toBe(spaceId);
+    await run(setReceiptSpace, w.ctx, { spaceId, on: false });
+    expect(await receiptSpace(w, "ben")).toBeNull();
+  });
+});

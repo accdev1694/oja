@@ -62,7 +62,9 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   }
 
   const nearby = await entriesBetween(ctx, space._id, addDays(day, -3), addDays(day, 3));
-  const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, nearby);
+  // What another member typed in is their own spend, however alike it looks
+  const mine = nearby.filter((e) => e.source !== "manual" || e.addedBy === receipt.userId);
+  const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, mine);
   if (twin) {
     await ctx.db.patch(twin._id, { receiptId, parts, transfer: undefined, updatedAt: now });
     await recloseDay(ctx, space._id, twin.day);

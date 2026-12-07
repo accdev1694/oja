@@ -5,7 +5,6 @@ import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireCurrentUser } from "../lib/auth";
 import { requireFeature } from "../lib/featureGating";
-import { requireUser } from "../partners/helpers";
 import { beginArgs, beginSpace } from "./begin";
 import { profileOf, spacesOf } from "./helpers";
 import { departSpace } from "./purge";
@@ -120,7 +119,7 @@ export const createInvite = mutation({
 export const acceptInvite = mutation({
   args: { code: v.string() },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    const user = await requireCurrentUser(ctx);
     const code = args.code.trim().toUpperCase();
     const invite = await ctx.db.query("moneyInvites").withIndex("by_code", (q) => q.eq("code", code)).unique();
     if (!invite || !invite.isActive || invite.expiresAt < Date.now()) throw new Error("Invalid or expired invite code");
@@ -154,12 +153,12 @@ export const acceptInvite = mutation({
 
 /** Where this person's scanned receipts and shopping lists go. */
 export const setReceiptSpace = mutation({
-  args: { spaceId: v.id("moneySpaces") },
+  args: { spaceId: v.id("moneySpaces"), on: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx);
     await mustBeIn(ctx, user._id, args.spaceId);
     for (const { space, member } of await spacesOf(ctx, user._id)) {
-      const wanted = space._id === args.spaceId;
+      const wanted = space._id === args.spaceId && args.on !== false;
       if (member.takesReceipts !== wanted) await ctx.db.patch(member._id, { takesReceipts: wanted });
     }
   },
