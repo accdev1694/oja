@@ -10,6 +10,7 @@ import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { awardScanPoints } from "./award";
 import { shareReceiptPrices } from "./share";
 import { adminEdit } from "./adminEdit";
+import { dropReceiptSpend, syncReceiptSpend } from "../money/receipts";
 import { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 
@@ -139,6 +140,7 @@ export const create = mutation({
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId, storeName: finalStoreName });
     }
+    if (isCompleted) await syncReceiptSpend(ctx, receiptId);
 
     await trackFunnelEvent(ctx, user._id, "first_receipt");
     await trackActivity(ctx, user._id, "upload_receipt", { receiptId });
@@ -177,7 +179,11 @@ export const update = mutation({
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique();
     if (!user) throw new Error("Unauthorized");
     // The admin Receipts tab saves through here, so installed builds keep working
-    if (receipt.userId !== user._id) return await adminEdit(ctx, receipt, args);
+    if (receipt.userId !== user._id) {
+      const edited = await adminEdit(ctx, receipt, args);
+      await syncReceiptSpend(ctx, receipt._id);
+      return edited;
+    }
 
     // Input validation (H2 fix)
     validateReceiptInput(args);
@@ -204,10 +210,12 @@ export const update = mutation({
     const alreadyProcessed = receipt.processingStatus === "completed" && !!receipt.imageHash;
     if (args.processingStatus === "completed" && alreadyProcessed && !receipt.earnedPoints) {
       await ctx.db.patch(args.id, updates);
+      await syncReceiptSpend(ctx, args.id);
       return await ctx.db.get(args.id);
     }
 
     await ctx.db.patch(args.id, updates);
+    await syncReceiptSpend(ctx, args.id);
 
     if (args.processingStatus === "completed") {
       // Use merged data from updates + original receipt (avoid redundant db.get)
@@ -241,6 +249,7 @@ export const remove = mutation({
     }
 
     await ctx.db.patch(args.id, { isHidden: true });
+    await dropReceiptSpend(ctx, args.id);
     return { success: true };
   },
 });
