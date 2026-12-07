@@ -32,22 +32,22 @@ function record(states: PocketState[], free: number | undefined) {
 }
 
 async function closeWindow(ctx: MutationCtx, profile: Doc<"moneyProfiles">, window: Window, closes: Doc<"periodCloses">[]) {
-  const { userId } = profile;
-  const entries = await entriesBetween(ctx, userId, window.from, window.period.end);
-  const plans = plansFor(await pocketsOf(ctx, userId), window, entries);
+  const { spaceId } = profile;
+  const entries = await entriesBetween(ctx, spaceId, window.from, window.period.end);
+  const plans = plansFor(await pocketsOf(ctx, spaceId), window, entries);
   const states = pocketStates(
     plans, spendsOf(entries), { start: window.from, end: window.period.end },
-    await movesFor(ctx, userId, window.period.start), carriedInto(closes, window)
+    await movesFor(ctx, spaceId, window.period.start), carriedInto(closes, window)
   );
-  const free = await freeCash(ctx, profile, window.period.end, await savingsOf(ctx, userId, closes));
-  await ctx.db.insert("periodCloses", { userId, start: window.from, end: window.period.end, ...record(states, free) });
+  const free = await freeCash(ctx, profile, window.period.end, await savingsOf(ctx, spaceId, closes));
+  await ctx.db.insert("periodCloses", { spaceId, start: window.from, end: window.period.end, ...record(states, free) });
 }
 
 /** Closes every period that ended more than the grace days ago. */
 export async function closeDuePeriods(ctx: MutationCtx, profile: Doc<"moneyProfiles">, today = ukDay()) {
   let closed = 0;
   for (; closed < MOST_AT_ONCE; closed++) {
-    const closes = await closesOf(ctx, profile.userId);
+    const closes = await closesOf(ctx, profile.spaceId);
     const window = oldestOpen(profile, closes);
     if (addDays(window.period.end, GRACE_DAYS) >= today) break;
     await closeWindow(ctx, profile, window, closes);
@@ -59,31 +59,31 @@ export async function closeDuePeriods(ctx: MutationCtx, profile: Doc<"moneyProfi
  * A late receipt or a re-sorted spend changes a closed period. Its sums are
  * worked again with the limits it was closed under.
  */
-export async function recloseDay(ctx: MutationCtx, userId: Id<"users">, day: string) {
-  await recloseDays(ctx, userId, [day]);
+export async function recloseDay(ctx: MutationCtx, spaceId: Id<"moneySpaces">, day: string) {
+  await recloseDays(ctx, spaceId, [day]);
 }
 
 /** Each closed period touched is worked again once, however many days changed in it. */
-export async function recloseDays(ctx: MutationCtx, userId: Id<"users">, days: Iterable<string>) {
-  const closes = await closesOf(ctx, userId);
+export async function recloseDays(ctx: MutationCtx, spaceId: Id<"moneySpaces">, days: Iterable<string>) {
+  const closes = await closesOf(ctx, spaceId);
   const touched = new Map<string, Doc<"periodCloses">>();
   for (const day of days) {
     const close = closes.find((c) => day >= c.start && day <= c.end);
     if (close) touched.set(close._id, close);
   }
-  for (const close of touched.values()) await recloseOne(ctx, userId, close, closes);
+  for (const close of touched.values()) await recloseOne(ctx, spaceId, close, closes);
 }
 
-async function recloseOne(ctx: MutationCtx, userId: Id<"users">, close: Doc<"periodCloses">, closes: Doc<"periodCloses">[]) {
-  const profile = await ctx.db.query("moneyProfiles").withIndex("by_user", (q) => q.eq("userId", userId)).unique();
+async function recloseOne(ctx: MutationCtx, spaceId: Id<"moneySpaces">, close: Doc<"periodCloses">, closes: Doc<"periodCloses">[]) {
+  const profile = await ctx.db.query("moneyProfiles").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).unique();
   if (!profile) return;
-  const entries = await entriesBetween(ctx, userId, close.start, close.end);
+  const entries = await entriesBetween(ctx, spaceId, close.start, close.end);
   const plans = close.lines
     .filter((l) => l.pocketId)
     .map((l) => ({ pocketId: l.pocketId, name: l.name, capPence: l.limitPence, leftover: l.leftover, uncapped: l.uncapped }));
   // A spend sorted into a pocket the period did not close with still counts
   const known = new Set(plans.map((p) => p.pocketId));
-  const names = new Map((await pocketsOf(ctx, userId)).map((p) => [p._id as string, p.name]));
+  const names = new Map((await pocketsOf(ctx, spaceId)).map((p) => [p._id as string, p.name]));
   for (const spend of entries) {
     for (const part of spend.parts) {
       if (!part.pocketId || known.has(part.pocketId)) continue;
@@ -95,14 +95,14 @@ async function recloseOne(ctx: MutationCtx, userId: Id<"users">, close: Doc<"per
   const states = pocketStates(plans, spendsOf(entries), { start: close.start, end: close.end })
     .filter((s) => s.pocketId || s.spentPence !== 0);
   const others = closes.filter((c) => c.end < close.start);
-  const free = await freeCash(ctx, profile, close.end, await savingsOf(ctx, userId, others));
+  const free = await freeCash(ctx, profile, close.end, await savingsOf(ctx, spaceId, others));
   await ctx.db.patch(close._id, record(states, free));
 }
 
 export const closeDue = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const { profile } = await requireMoney(ctx);
+  args: { spaceId: v.optional(v.id("moneySpaces")) },
+  handler: async (ctx, args) => {
+    const { profile } = await requireMoney(ctx, args.spaceId);
     return { closed: await closeDuePeriods(ctx, profile) };
   },
 });

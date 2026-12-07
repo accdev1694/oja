@@ -1,5 +1,6 @@
-/** Shared reading of one user's money tables. */
+/** Shared reading of one space's money tables: a person's own, or a joint one. */
 
+import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getCurrentUser, requireCurrentUser } from "../lib/auth";
@@ -9,50 +10,88 @@ import type { Part } from "../lib/money/categorize";
 import { balanceAt, spendsOf } from "../lib/money/ledger";
 import { addDays, Period, periodOf } from "../lib/money/period";
 
-export async function profileOf(ctx: QueryCtx, userId: Id<"users">) {
-  return await ctx.db.query("moneyProfiles").withIndex("by_user", (q) => q.eq("userId", userId)).unique();
+/** Every money function takes this: absent means the person's own pockets. */
+export const spaceArg = v.optional(v.id("moneySpaces"));
+
+/** The spaces a person belongs to, their own first. */
+export async function spacesOf(ctx: QueryCtx, userId: Id<"users">) {
+  const rows = await ctx.db.query("moneyMembers").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+  const spaces: { space: Doc<"moneySpaces">; member: Doc<"moneyMembers"> }[] = [];
+  for (const member of rows) {
+    const space = await ctx.db.get(member.spaceId);
+    if (space) spaces.push({ space, member });
+  }
+  return spaces.sort((a, b) => (a.space.kind === b.space.kind ? a.space.createdAt - b.space.createdAt : a.space.kind === "personal" ? -1 : 1));
 }
 
-/** For queries: nothing for a signed-out user or one who has not started. */
-export async function optionalMoney(ctx: QueryCtx) {
+/** The person's own pockets, if they have set them up. */
+export async function personalOf(ctx: QueryCtx, userId: Id<"users">) {
+  return (await spacesOf(ctx, userId)).find((s) => s.space.kind === "personal")?.space ?? null;
+}
+
+/** The space asked for, if the person is in it, otherwise their own. */
+export async function resolveSpace(ctx: QueryCtx, userId: Id<"users">, spaceId?: Id<"moneySpaces">) {
+  const all = await spacesOf(ctx, userId);
+  if (spaceId) return all.find((s) => s.space._id === spaceId)?.space ?? null;
+  // Someone who only joined a joint space lands in it
+  return all.find((s) => s.space.kind === "personal")?.space ?? all[0]?.space ?? null;
+}
+
+/** Where this person's scanned receipts and shopping lists land. */
+export async function receiptSpaceOf(ctx: QueryCtx, userId: Id<"users">) {
+  const rows = await ctx.db.query("moneyMembers").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+  const chosen = rows.find((m) => m.takesReceipts) ?? rows[0];
+  return chosen ? await ctx.db.get(chosen.spaceId) : null;
+}
+
+export async function profileOf(ctx: QueryCtx, spaceId: Id<"moneySpaces">) {
+  return await ctx.db.query("moneyProfiles").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).unique();
+}
+
+/** For queries: nothing for a signed-out user, a stranger to the space, or one who has not started. */
+export async function optionalMoney(ctx: QueryCtx, spaceId?: Id<"moneySpaces">) {
   const user = await getCurrentUser(ctx);
   if (!user) return null;
-  const profile = await profileOf(ctx, user._id);
-  return profile ? { user, profile } : null;
+  const space = await resolveSpace(ctx, user._id, spaceId);
+  if (!space) return null;
+  const profile = await profileOf(ctx, space._id);
+  return profile ? { user, space, profile } : null;
 }
 
-export async function requireMoney(ctx: MutationCtx) {
+export async function requireMoney(ctx: MutationCtx, spaceId?: Id<"moneySpaces">) {
   const user = await requireCurrentUser(ctx);
-  const profile = await profileOf(ctx, user._id);
+  const space = await resolveSpace(ctx, user._id, spaceId);
+  if (!space) throw new Error(spaceId ? "You are not in that space" : "Set up your pockets first");
+  const profile = await profileOf(ctx, space._id);
   if (!profile) throw new Error("Set up your pockets first");
-  return { user, profile };
+  return { user, space, profile };
 }
 
-export async function pocketsOf(ctx: QueryCtx, userId: Id<"users">) {
-  const all = await ctx.db.query("pockets").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+export async function pocketsOf(ctx: QueryCtx, spaceId: Id<"moneySpaces">) {
+  const all = await ctx.db.query("pockets").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).collect();
   return all.sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-export async function ownPocket(ctx: QueryCtx, userId: Id<"users">, pocketId: Id<"pockets">) {
+export async function ownPocket(ctx: QueryCtx, spaceId: Id<"moneySpaces">, pocketId: Id<"pockets">) {
   const pocket = await ctx.db.get(pocketId);
-  if (!pocket || pocket.userId !== userId) throw new Error("Pocket not found");
+  if (!pocket || pocket.spaceId !== spaceId) throw new Error("Pocket not found");
   return pocket;
 }
 
-export async function entriesBetween(ctx: QueryCtx, userId: Id<"users">, from: string, to?: string) {
+export async function entriesBetween(ctx: QueryCtx, spaceId: Id<"moneySpaces">, from: string, to?: string) {
   return await ctx.db
     .query("moneyEntries")
-    .withIndex("by_user_day", (q) => (to ? q.eq("userId", userId).gte("day", from).lte("day", to) : q.eq("userId", userId).gte("day", from)))
+    .withIndex("by_space_day", (q) => (to ? q.eq("spaceId", spaceId).gte("day", from).lte("day", to) : q.eq("spaceId", spaceId).gte("day", from)))
     .collect();
 }
 
-export async function closesOf(ctx: QueryCtx, userId: Id<"users">) {
-  return await ctx.db.query("periodCloses").withIndex("by_user_start", (q) => q.eq("userId", userId)).collect();
+export async function closesOf(ctx: QueryCtx, spaceId: Id<"moneySpaces">) {
+  return await ctx.db.query("periodCloses").withIndex("by_space_start", (q) => q.eq("spaceId", spaceId)).collect();
 }
 
-export async function savingsOf(ctx: QueryCtx, userId: Id<"users">, closes?: Doc<"periodCloses">[]) {
-  const swept = (closes ?? (await closesOf(ctx, userId))).reduce((sum, c) => sum + c.sweptPence, 0);
-  const moves = await ctx.db.query("savingsMoves").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+export async function savingsOf(ctx: QueryCtx, spaceId: Id<"moneySpaces">, closes?: Doc<"periodCloses">[]) {
+  const swept = (closes ?? (await closesOf(ctx, spaceId))).reduce((sum, c) => sum + c.sweptPence, 0);
+  const moves = await ctx.db.query("savingsMoves").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).collect();
   return swept + moves.reduce((sum, m) => sum + m.pence, 0);
 }
 
@@ -60,18 +99,18 @@ export async function balanceOf(ctx: QueryCtx, profile: Doc<"moneyProfiles">, up
   if (!profile.balanceDay) return undefined;
   if (upTo && upTo < profile.balanceDay && profile.balancePence !== undefined) {
     // The balance was set after this day: take back what moved in between
-    const since = await entriesBetween(ctx, profile.userId, addDays(upTo, 1), profile.balanceDay);
+    const since = await entriesBetween(ctx, profile.spaceId, addDays(upTo, 1), profile.balanceDay);
     const inside = since.filter((e) => !e.transfer && (e.day < profile.balanceDay! || e.createdAt <= (profile.balanceSetAt ?? 0)));
     return profile.balancePence - inside.reduce((sum, e) => sum + (e.direction === "in" ? e.pence : -e.pence), 0);
   }
-  const entries = await entriesBetween(ctx, profile.userId, profile.balanceDay);
+  const entries = await entriesBetween(ctx, profile.spaceId, profile.balanceDay);
   return balanceAt(profile, entries, upTo);
 }
 
-export async function movesFor(ctx: QueryCtx, userId: Id<"users">, periodStart: string): Promise<Move[]> {
+export async function movesFor(ctx: QueryCtx, spaceId: Id<"moneySpaces">, periodStart: string): Promise<Move[]> {
   return await ctx.db
     .query("pocketMoves")
-    .withIndex("by_user_period", (q) => q.eq("userId", userId).eq("periodStart", periodStart))
+    .withIndex("by_space_period", (q) => q.eq("spaceId", spaceId).eq("periodStart", periodStart))
     .collect();
 }
 
@@ -122,7 +161,7 @@ export function carriedInto(closes: Doc<"periodCloses">[], window: Window): Map<
   return new Map((before?.lines ?? []).filter((l) => l.rolledPence > 0).map((l) => [l.pocketId, l.rolledPence]));
 }
 
-/** Parts must add up to the entry, and every pocket named must be the user's. */
+/** Parts must add up to the entry, and every pocket named must be the space's. */
 export function checkParts(
   parts: { pocketId?: Id<"pockets">; pence: number }[],
   pence: number,
@@ -132,4 +171,15 @@ export function checkParts(
   const sound = parts.every((p) => Number.isInteger(p.pence) && p.pence > 0 && (!p.pocketId || pockets.some((own) => own._id === p.pocketId)));
   if (!sound || total !== pence) throw new Error("The pocket amounts must add up to the total");
   return parts;
+}
+
+/** Names of the people in a space, for saying who added what. */
+export async function memberNames(ctx: QueryCtx, spaceId: Id<"moneySpaces">) {
+  const rows = await ctx.db.query("moneyMembers").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).collect();
+  const names = new Map<Id<"users">, string>();
+  for (const member of rows) {
+    const user = await ctx.db.get(member.userId);
+    if (user) names.set(user._id, user.name);
+  }
+  return names;
 }

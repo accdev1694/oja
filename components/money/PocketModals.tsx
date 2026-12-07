@@ -11,6 +11,7 @@ import { POCKET_TEMPLATES } from "@/convex/lib/money/categorize";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
 import type { Leftover } from "@/convex/lib/money/budget";
 import type { Choice } from "./AddEntryModal";
+import { useMoneySpace } from "./space";
 import { Chip, errorText, Field } from "./ui";
 
 const LEFTOVER: { value: Leftover; label: string; hint: string }[] = [
@@ -58,6 +59,7 @@ function useSave(onClose: () => void) {
 
 export function PocketEditModal({ pocket, onClose }: { pocket: Editable | null; onClose: () => void }) {
   const savePocket = useMutation(api.money.setup.savePocket);
+  const spaceId = useMoneySpace();
   const { saving, run, alert } = useSave(onClose);
   const [draft, setDraft] = useState<Editable>(NEW_POCKET);
   const [cap, setCap] = useState("");
@@ -71,7 +73,7 @@ export function PocketEditModal({ pocket, onClose }: { pocket: Editable | null; 
   function save() {
     const capPence = cap.trim() ? parsePence(cap) : 0;
     if (capPence === undefined || capPence < 0) return alert("Check the cap", "Use a figure such as 50.");
-    run(() => savePocket({ ...draft, capPence }));
+    run(() => savePocket({ spaceId, ...draft, capPence }));
   }
 
   return (
@@ -103,6 +105,7 @@ export function CoverModal({ target, overPence, pockets, canUseAccount, onClose 
   target: Choice | null; overPence?: number; pockets: Choice[]; canUseAccount: boolean; onClose: () => void;
 }) {
   const moveCap = useMutation(api.money.setup.moveCap);
+  const spaceId = useMoneySpace();
   const { saving, run, alert } = useSave(onClose);
   const [from, setFrom] = useState<Id<"pockets"> | "account" | undefined>(undefined);
   const [amount, setAmount] = useState("");
@@ -123,7 +126,7 @@ export function CoverModal({ target, overPence, pockets, canUseAccount, onClose 
       const source = sources.find((p) => p.pocketId === from);
       if (!source || pence > source.leftPence) return alert("Check the move", "Choose a pocket with enough left in it.");
     }
-    run(() => moveCap({ fromPocketId: from === "account" ? undefined : from, toPocketId: target!.pocketId, pence }));
+    run(() => moveCap({ spaceId, fromPocketId: from === "account" ? undefined : from, toPocketId: target!.pocketId, pence }));
   }
 
   return (
@@ -149,6 +152,7 @@ export function MoneySettingsModal({ visible, cycleStartDay, balancePence, goal,
   visible: boolean; cycleStartDay: number; balancePence?: number; goal?: { name: string; pence: number }; onClose: () => void;
 }) {
   const update = useMutation(api.money.setup.updateProfile);
+  const spaceId = useMoneySpace();
   const { saving, run, alert } = useSave(onClose);
   const [balance, setBalance] = useState("");
   const [payday, setPayday] = useState("");
@@ -168,7 +172,7 @@ export function MoneySettingsModal({ visible, cycleStartDay, balancePence, goal,
     const held = balance.trim() ? parsePence(balance) : undefined;
     const target = goalAmount.trim() ? parsePence(goalAmount) : 0;
     if ((balance.trim() && held === undefined) || target === undefined || target < 0) return alert("Check the amounts", "Use figures such as 1250.");
-    run(() => update({ cycleStartDay: parseInt(payday, 10) || cycleStartDay, balancePence: held, goalName, goalPence: target }));
+    run(() => update({ spaceId, cycleStartDay: parseInt(payday, 10) || cycleStartDay, balancePence: held, goalName, goalPence: target }));
   }
 
   return (

@@ -8,8 +8,40 @@ export const directionValidator = v.union(v.literal("in"), v.literal("out"));
 export const partValidator = v.object({ pocketId: v.optional(v.id("pockets")), pence: v.number() });
 
 export const moneyTables = {
-  moneyProfiles: defineTable({
+  /** Whose money a ledger is: one person's own, or a joint "Home" shared by members */
+  moneySpaces: defineTable({
+    kind: v.union(v.literal("personal"), v.literal("joint")),
+    name: v.string(),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+  }).index("by_creator", ["createdBy"]),
+
+  moneyMembers: defineTable({
+    spaceId: v.id("moneySpaces"),
     userId: v.id("users"),
+    /** Scanned receipts and shopping lists feed this space. One per person */
+    takesReceipts: v.boolean(),
+    joinedAt: v.number(),
+  })
+    .index("by_space", ["spaceId"])
+    .index("by_user", ["userId"])
+    .index("by_space_user", ["spaceId", "userId"]),
+
+  /** One use, a week long, like the list invites */
+  moneyInvites: defineTable({
+    code: v.string(),
+    spaceId: v.id("moneySpaces"),
+    createdBy: v.id("users"),
+    expiresAt: v.number(),
+    usedBy: v.optional(v.id("users")),
+    usedAt: v.optional(v.number()),
+    isActive: v.boolean(),
+  })
+    .index("by_code", ["code"])
+    .index("by_space", ["spaceId"]),
+
+  moneyProfiles: defineTable({
+    spaceId: v.id("moneySpaces"),
     /** Day of the month a budget period begins: usually payday */
     cycleStartDay: v.number(),
     /** First day whose spending counts */
@@ -21,11 +53,11 @@ export const moneyTables = {
     goalName: v.optional(v.string()),
     goalPence: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_user", ["userId"]),
+  }).index("by_space", ["spaceId"]),
 
   /** What the user tells the planner about their household. Removed with the account. */
   moneyHouseholds: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     adults: v.number(),
     children: v.number(),
     housingKind: v.union(v.literal("mortgage"), v.literal("rent"), v.literal("none")),
@@ -33,10 +65,10 @@ export const moneyTables = {
     takeHomePence: v.number(),
     bills: v.array(v.object({ name: v.string(), pence: v.number() })),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
+  }).index("by_space", ["spaceId"]),
 
   pockets: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     name: v.string(),
     icon: v.string(),
     color: v.string(),
@@ -51,10 +83,10 @@ export const moneyTables = {
     fromDay: v.string(),
     archivedDay: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_user", ["userId"]),
+  }).index("by_space", ["spaceId"]),
 
   moneyEntries: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     day: v.string(),
     direction: directionValidator,
     pence: v.number(),
@@ -68,37 +100,39 @@ export const moneyTables = {
     /** The bank's or statement's identity for this line */
     externalId: v.optional(v.string()),
     receiptId: v.optional(v.id("receipts")),
+    /** Who added it. Absent for bank lines, or when that person has gone */
+    addedBy: v.optional(v.id("users")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_user_day", ["userId", "day"])
-    .index("by_user_external", ["userId", "externalId"])
+    .index("by_space_day", ["spaceId", "day"])
+    .index("by_space_external", ["spaceId", "externalId"])
     .index("by_receipt", ["receiptId"])
-    .index("by_user", ["userId"]),
+    .index("by_space", ["spaceId"]),
 
   /** What the user taught: this payee belongs to that pocket */
   payeeRules: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     merchantKey: v.string(),
     pocketId: v.id("pockets"),
   })
-    .index("by_user_key", ["userId", "merchantKey"])
-    .index("by_user", ["userId"]),
+    .index("by_space_key", ["spaceId", "merchantKey"])
+    .index("by_space", ["spaceId"]),
 
   /** Cap moved from one pocket to another for one period */
   pocketMoves: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     periodStart: v.string(),
     fromPocketId: v.optional(v.id("pockets")),
     toPocketId: v.optional(v.id("pockets")),
     pence: v.number(),
     createdAt: v.number(),
   })
-    .index("by_user_period", ["userId", "periodStart"])
-    .index("by_user", ["userId"]),
+    .index("by_space_period", ["spaceId", "periodStart"])
+    .index("by_space", ["spaceId"]),
 
   periodCloses: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     start: v.string(),
     end: v.string(),
     lines: v.array(
@@ -117,15 +151,15 @@ export const moneyTables = {
     withheldPence: v.number(),
     closedAt: v.number(),
   })
-    .index("by_user_start", ["userId", "start"])
-    .index("by_user", ["userId"]),
+    .index("by_space_start", ["spaceId", "start"])
+    .index("by_space", ["spaceId"]),
 
   /** Savings added or taken out by hand */
   savingsMoves: defineTable({
-    userId: v.id("users"),
+    spaceId: v.id("moneySpaces"),
     day: v.string(),
     pence: v.number(),
     note: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_user", ["userId"]),
+  }).index("by_space", ["spaceId"]),
 };

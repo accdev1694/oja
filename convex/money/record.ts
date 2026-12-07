@@ -12,8 +12,8 @@ import type { Transaction } from "../lib/money/statement";
 import { recloseDays } from "./close";
 import { entriesBetween, pocketsOf } from "./helpers";
 
-export async function rulesOf(ctx: MutationCtx, userId: Id<"users">) {
-  return await ctx.db.query("payeeRules").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
+export async function rulesOf(ctx: MutationCtx, spaceId: Id<"moneySpaces">) {
+  return await ctx.db.query("payeeRules").withIndex("by_space", (q) => q.eq("spaceId", spaceId)).collect();
 }
 
 export interface Recorded {
@@ -30,24 +30,25 @@ export async function recordTransactions(
   ctx: MutationCtx,
   profile: Doc<"moneyProfiles">,
   transactions: Transaction[],
-  source: "import" | "bank"
+  source: "import" | "bank",
+  addedBy?: Id<"users">
 ): Promise<Recorded> {
   const result: Recorded = { added: 0, known: 0, matched: 0, unsorted: 0, tooOld: 0 };
   const wanted = transactions.filter((t) => t.day >= profile.startDay);
   result.tooOld = transactions.length - wanted.length;
   if (wanted.length === 0) return result;
 
-  const { userId } = profile;
-  const pockets = (await pocketsOf(ctx, userId)).filter((p) => !p.archivedDay);
-  const rules = await rulesOf(ctx, userId);
+  const { spaceId } = profile;
+  const pockets = (await pocketsOf(ctx, spaceId)).filter((p) => !p.archivedDay);
+  const rules = await rulesOf(ctx, spaceId);
   const earliest = wanted.reduce((day, t) => (t.day < day ? t.day : day), wanted[0].day);
-  const nearby = await entriesBetween(ctx, userId, addDays(earliest, -4));
+  const nearby = await entriesBetween(ctx, spaceId, addDays(earliest, -4));
   const touched = new Set<string>();
 
   for (const t of wanted) {
     const seen = await ctx.db
       .query("moneyEntries")
-      .withIndex("by_user_external", (q) => q.eq("userId", userId).eq("externalId", t.externalId))
+      .withIndex("by_space_external", (q) => q.eq("spaceId", spaceId).eq("externalId", t.externalId))
       .first();
     if (seen) {
       result.known++;
@@ -64,7 +65,8 @@ export async function recordTransactions(
     const pocket = t.direction === "out" && !transfer ? choosePocket(t.merchant, pockets, rules) : undefined;
     const now = Date.now();
     const entry = {
-      userId,
+      spaceId,
+      addedBy,
       day: t.day,
       direction: t.direction,
       pence: t.pence,
@@ -82,6 +84,6 @@ export async function recordTransactions(
     result.added++;
     if (t.direction === "out" && !transfer && !pocket) result.unsorted++;
   }
-  await recloseDays(ctx, userId, touched);
+  await recloseDays(ctx, spaceId, touched);
   return result;
 }

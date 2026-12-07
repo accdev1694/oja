@@ -8,14 +8,17 @@ import { GlassButton, GlassCard, colors, spacing, typography, useGlassAlert } fr
 import { api } from "@/convex/_generated/api";
 import { POCKET_TEMPLATES } from "@/convex/lib/money/categorize";
 import { parsePence } from "@/convex/lib/money/pence";
+import { setMoneySpace } from "./space";
 import { Chip, errorText, Field } from "./ui";
 
 /** A starting point only; every figure can be changed */
 const SUGGESTED: Record<string, string> = { groceries: "200", household: "30", transport: "80", eating: "60", fun: "50", shopping: "50" };
 const STARTERS = Object.keys(SUGGESTED).concat("bills");
 
-export function Setup({ bottomPadding }: { bottomPadding: number }) {
+export function Setup({ bottomPadding, joint, onDone }: { bottomPadding: number; joint?: boolean; onDone?: () => void }) {
   const start = useMutation(api.money.setup.start);
+  const createJoint = useMutation(api.money.spaces.createJoint);
+  const [name, setName] = useState("Home");
   const { alert } = useGlassAlert();
   const [payday, setPayday] = useState("1");
   const [balance, setBalance] = useState("");
@@ -40,12 +43,21 @@ export function Setup({ bottomPadding }: { bottomPadding: number }) {
     }
     setSaving(true);
     try {
-      await start({
+      const setup = {
         cycleStartDay: parseInt(payday, 10) || 1,
         wholePeriod,
         balancePence: held,
         pockets: pockets.map((p) => ({ templateKey: p.templateKey, capPence: p.capPence ?? 0 })),
-      });
+      };
+      if (joint) {
+        setMoneySpace(await createJoint({ name, ...setup }));
+        onDone?.();
+      } else {
+        await start(setup);
+        // Show the new pockets, not a joint space chosen earlier
+        setMoneySpace(undefined);
+        onDone?.();
+      }
     } catch (error) {
       alert("Could not set up", errorText(error));
     } finally {
@@ -55,6 +67,12 @@ export function Setup({ bottomPadding }: { bottomPadding: number }) {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]} keyboardShouldPersistTaps="handled">
+      {joint ? (
+        <GlassCard>
+          <Field label="What is this space called?" value={name} onChangeText={setName} maxLength={30} placeholder="e.g. Home" />
+          <Text style={styles.hint}>You will get a code to share with the people who should join. Your own pockets stay private to you.</Text>
+        </GlassCard>
+      ) : null}
       <Text style={styles.lead}>
         Give each kind of spending its own pocket and cap. Receipts you scan in Oja fill them for you, and what you keep under cap moves to your savings.
       </Text>
@@ -93,7 +111,7 @@ export function Setup({ bottomPadding }: { bottomPadding: number }) {
       </GlassCard>
 
       <GlassButton variant="primary" size="lg" onPress={begin} loading={saving} disabled={saving} fullWidth>
-        Create my pockets
+        {joint ? "Create joint space" : "Create my pockets"}
       </GlassButton>
     </ScrollView>
   );

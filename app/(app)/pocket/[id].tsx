@@ -12,15 +12,17 @@ import { Bar, EntryRow, errorText, Row, shortDay, TextButton } from "@/component
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { formatPence } from "@/convex/lib/money/pence";
+import { useMoneySpace } from "@/components/money/space";
 import { useToday } from "@/components/money/useToday";
 
 export default function PocketDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const pocketId = id as Id<"pockets">;
   const today = useToday();
-  const detail = useQuery(api.money.overview.pocket, { today, pocketId });
-  const overview = useQuery(api.money.overview.overview, { today });
-  const rows = useQuery(api.money.overview.activity, { today, pocketId });
+  const spaceId = useMoneySpace();
+  const detail = useQuery(api.money.overview.pocket, { today, spaceId, pocketId });
+  const overview = useQuery(api.money.overview.overview, { today, spaceId });
+  const rows = useQuery(api.money.overview.activity, { today, spaceId, pocketId });
   const archive = useMutation(api.money.setup.archivePocket);
   const { alert } = useGlassAlert();
   const [adding, setAdding] = useState(false);
@@ -58,7 +60,7 @@ export default function PocketDetail() {
       {
         text: "Close pocket",
         style: "destructive",
-        onPress: () => archive({ pocketId }).catch((error: unknown) => alert("Could not close it", errorText(error))),
+        onPress: () => archive({ spaceId, pocketId }).catch((error: unknown) => alert("Could not close it", errorText(error))),
       },
     ]);
 

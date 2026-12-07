@@ -27,7 +27,8 @@ import type * as admin_userMgmt from "../admin/userMgmt.js";
 import type * as admin_webhooks from "../admin/webhooks.js";
 import type * as ai from "../ai.js";
 import type * as aiUsage from "../aiUsage.js";
-import type * as ai_health from "../ai/health.js";
+import type * as ai_health from "../ai/health.js";
+
 import type * as ai_imageData from "../ai/imageData.js";
 import type * as ai_pricePrompt from "../ai/pricePrompt.js";
 import type * as ai_index from "../ai/index.js";
@@ -158,6 +159,9 @@ import type * as lib_money_statement from "../lib/money/statement.js";
 import type * as money_close from "../money/close.js";
 import type * as money_entries from "../money/entries.js";
 import type * as money_helpers from "../money/helpers.js";
+import type * as money_begin from "../money/begin.js";
+import type * as money_spaces from "../money/spaces.js";
+import type * as money_spaceInfo from "../money/spaceInfo.js";
 import type * as lib_money_advice from "../lib/money/advice.js";
 import type * as lib_money_insights from "../lib/money/insights.js";
 import type * as lib_money_weekly from "../lib/money/weekly.js";
@@ -300,7 +304,8 @@ declare const fullApi: ApiFromModules<{
   "admin/webhooks": typeof admin_webhooks;
   ai: typeof ai;
   aiUsage: typeof aiUsage;
-  "ai/health": typeof ai_health;
+  "ai/health": typeof ai_health;
+
   "ai/imageData": typeof ai_imageData;
   "ai/pricePrompt": typeof ai_pricePrompt;
   "ai/index": typeof ai_index;
@@ -434,6 +439,9 @@ declare const fullApi: ApiFromModules<{
   "lib/money/advice": typeof lib_money_advice;
   "lib/money/insights": typeof lib_money_insights;
   "lib/money/weekly": typeof lib_money_weekly;
+  "money/begin": typeof money_begin;
+  "money/spaces": typeof money_spaces;
+  "money/spaceInfo": typeof money_spaceInfo;
   "money/insightsQuery": typeof money_insightsQuery;
   "money/planner": typeof money_planner;
   "money/overview": typeof money_overview;

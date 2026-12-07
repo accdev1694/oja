@@ -77,6 +77,10 @@ export interface Row {
   transfer?: boolean;
   source: "manual" | "receipt" | "import" | "bank";
   receiptId?: string;
+  /** The receipt behind it is the viewer's own, so they can open it */
+  ownReceipt?: boolean;
+  /** In a joint space: who added it */
+  addedByName?: string;
 }
 
 export interface PocketName {
@@ -97,7 +101,7 @@ export function EntryRow({ entry, pockets, onPress, only }: { entry: Row; pocket
       <View style={styles.rowText}>
         <Text style={styles.merchant} numberOfLines={1}>{entry.merchant}</Text>
         <Text style={[styles.meta, unsorted && { color: colors.accent.warning }]} numberOfLines={1}>
-          {shortDay(entry.day)} · {where}{entry.receiptId ? " · receipt" : ""}
+          {shortDay(entry.day)} · {where}{entry.receiptId ? " · receipt" : ""}{entry.addedByName ? ` · ${entry.addedByName}` : ""}
         </Text>
       </View>
       <Text style={[styles.amount, entry.direction === "in" && { color: colors.accent.success }]}>

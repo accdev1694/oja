@@ -11,6 +11,8 @@ import { CoverModal, MoneySettingsModal, NEW_POCKET, PocketEditModal } from "@/c
 import type { Editable } from "@/components/money/PocketModals";
 import { Insights } from "@/components/money/Insights";
 import { Setup } from "@/components/money/Setup";
+import { SpaceBar } from "@/components/money/SpaceBar";
+import { useMoneySpace } from "@/components/money/space";
 import { Bar, EntryRow, icon, Row, shortDay, TextButton } from "@/components/money/ui";
 import { api } from "@/convex/_generated/api";
 import { formatPence } from "@/convex/lib/money/pence";
@@ -20,8 +22,10 @@ import { haptic } from "@/lib/haptics/safeHaptics";
 export default function PocketsScreen() {
   const router = useRouter();
   const today = useToday();
-  const overview = useQuery(api.money.overview.overview, { today });
-  const recent = useQuery(api.money.overview.activity, { today });
+  const spaceId = useMoneySpace();
+  const overview = useQuery(api.money.overview.overview, { today, spaceId });
+  const recent = useQuery(api.money.overview.activity, { today, spaceId });
+  const [ownSetup, setOwnSetup] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Editable | null>(null);
   const [settings, setSettings] = useState(false);
@@ -29,20 +33,23 @@ export default function PocketsScreen() {
   const [covering, setCovering] = useState<{ pocket: Choice; over: number } | null>(null);
 
   const header = <SimpleHeader title="Pockets" accentColor={colors.semantic.pockets} subtitle="Every pound has a place" />;
+  const bar = <SpaceBar ownSetup={ownSetup} onOwnSetup={setOwnSetup} />;
 
   if (overview === undefined) {
     return (
       <GlassScreen>
         {header}
+        {bar}
         <View style={styles.center}><Text style={styles.muted}>Loading…</Text></View>
       </GlassScreen>
     );
   }
-  if (!overview.ready) {
+  if (!overview.ready || ownSetup) {
     return (
       <GlassScreen>
         {header}
-        <Setup bottomPadding={140} />
+        {bar}
+        <Setup bottomPadding={140} onDone={() => setOwnSetup(false)} />
       </GlassScreen>
     );
   }
@@ -56,8 +63,10 @@ export default function PocketsScreen() {
   return (
     <GlassScreen>
       {header}
+      {bar}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GlassCard>
+          {overview.space.kind === "joint" ? <Text style={styles.label}>{overview.space.name} · joint</Text> : null}
           <Text style={styles.muted}>Safe to spend today</Text>
           <Text style={styles.big}>{overview.safeTodayPence === undefined ? "–" : formatPence(overview.safeTodayPence)}</Text>
           <Text style={styles.muted}>
@@ -78,6 +87,9 @@ export default function PocketsScreen() {
               <Bar spent={overview.savingsPence} limit={overview.goal.pence} color={colors.accent.success} />
               <Text style={styles.muted}>{Math.round(goalShare * 100)}% of {overview.goal.name} ({formatPence(overview.goal.pence)})</Text>
             </View>
+          ) : null}
+          {overview.spentBy && overview.spentBy.length > 0 ? (
+            <Text style={styles.muted}>Spent this period: {overview.spentBy.map((s) => `${s.name} ${formatPence(s.pence)}`).join(" · ")}</Text>
           ) : null}
           {overview.lastClose && overview.lastClose.sweptPence > 0 ? (
             <Text style={styles.muted}>Last period you moved {formatPence(overview.lastClose.sweptPence)} to savings.</Text>

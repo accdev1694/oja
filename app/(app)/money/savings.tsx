@@ -3,12 +3,14 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 
 import { GlassButton, GlassCard, GlassModal, GlassScreen, SimpleHeader, colors, spacing, typography, useGlassAlert } from "@/components/ui/glass";
+import { useMoneySpace } from "@/components/money/space";
 import { Bar, errorText, Field, shortDay } from "@/components/money/ui";
 import { api } from "@/convex/_generated/api";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
 
 export default function SavingsScreen() {
-  const savings = useQuery(api.money.overview.savings);
+  const spaceId = useMoneySpace();
+  const savings = useQuery(api.money.overview.savings, { spaceId });
   const move = useMutation(api.money.setup.moveSavings);
   const { alert } = useGlassAlert();
   const [mode, setMode] = useState<"in" | "out" | null>(null);
@@ -18,7 +20,7 @@ export default function SavingsScreen() {
     const pence = parsePence(amount);
     if (!pence || pence <= 0) return alert("Enter an amount", "Use a figure such as 25.");
     try {
-      await move({ pence: mode === "out" ? -pence : pence });
+      await move({ spaceId, pence: mode === "out" ? -pence : pence });
       setMode(null);
       setAmount("");
     } catch (error) {

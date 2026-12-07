@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { useMutation } from "convex/react";
 
 import { GlassButton, GlassCard, GlassScreen, SimpleHeader, colors, spacing, typography, useGlassAlert } from "@/components/ui/glass";
+import { useMoneySpace } from "@/components/money/space";
 import { errorText } from "@/components/money/ui";
 import { api } from "@/convex/_generated/api";
 import { MAX_STATEMENT_CHARS } from "@/convex/lib/money/statement";
@@ -19,6 +20,7 @@ interface Result {
 
 export default function ImportScreen() {
   const importStatement = useMutation(api.money.entries.importStatement);
+  const spaceId = useMoneySpace();
   const { alert } = useGlassAlert();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export default function ImportScreen() {
   async function run() {
     setBusy(true);
     try {
-      setResult(await importStatement({ text }));
+      setResult(await importStatement({ spaceId, text }));
     } catch (error) {
       alert("Could not import", errorText(error));
     } finally {

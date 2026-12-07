@@ -4,6 +4,10 @@ import { closeSums, PocketState, whatToDefer } from "../../convex/lib/money/budg
 import { balanceAt, Entry, findTwin } from "../../convex/lib/money/ledger";
 import { guessPocketKey, merchantKey } from "../../convex/lib/money/categorize";
 import { parseCsv, parseDay, readStatement } from "../../convex/lib/money/statement";
+import { mondayOf, weekly } from "../../convex/lib/money/weekly";
+import { insightsFor, InsightCard } from "../../convex/lib/money/insights";
+import { tipFor, GUIDANCE_NOTE } from "../../convex/lib/money/advice";
+import { planHousehold, shareIncome, describePlan, Household } from "../../convex/lib/money/planner";
 
 describe("pence", () => {
   it("formats and parses what people and banks write", () => {
@@ -182,9 +186,6 @@ describe("statement import", () => {
   });
 });
 
-import { mondayOf, weekly } from "../../convex/lib/money/weekly";
-import { insightsFor, InsightCard } from "../../convex/lib/money/insights";
-import { tipFor, GUIDANCE_NOTE } from "../../convex/lib/money/advice";
 
 describe("weekly budgets", () => {
   const period = { start: "2026-12-01", end: "2026-12-31" };
@@ -248,7 +249,6 @@ describe("insights and guidance", () => {
   });
 });
 
-import { planHousehold, shareIncome, describePlan, Household } from "../../convex/lib/money/planner";
 
 describe("household planner", () => {
   const family: Household = { adults: 2, children: 2, housingKind: "mortgage", housingPence: 95_000, takeHomePence: 380_000, bills: [{ name: "Council tax", pence: 16_000 }, { name: "Energy", pence: 15_000 }] };

@@ -21,9 +21,9 @@ const LONGEST = 900;
  * rules-based summary is returned instead, so this never costs money or fails.
  */
 export const explainPlan = action({
-  args: { incomePence: v.optional(v.number()) },
+  args: { spaceId: v.optional(v.id("moneySpaces")), incomePence: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ text: string; source: "ai" | "rules" }> => {
-    const found = await ctx.runQuery(api.money.planner.plan, { incomePence: args.incomePence });
+    const found = await ctx.runQuery(api.money.planner.plan, { spaceId: args.spaceId, incomePence: args.incomePence });
     if (!found) throw new Error("Tell the planner about your household first");
     const rules = { text: found.summary, source: "rules" as const };
 

@@ -1,14 +1,13 @@
 /** The household planner: facts in, suggested pockets and caps out. */
 
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, QueryCtx } from "../_generated/server";
-import { getCurrentUser, requireCurrentUser } from "../lib/auth";
 import { POCKET_TEMPLATES } from "../lib/money/categorize";
 import { MAX_PENCE } from "../lib/money/pence";
 import { ukDay } from "../lib/money/period";
 import { describePlan, Household, planHousehold, shareIncome } from "../lib/money/planner";
-import { pocketsOf, requireMoney } from "./helpers";
+import { optionalMoney, pocketsOf, requireMoney, spaceArg } from "./helpers";
 
 const MOST_BILLS = 20;
 const MOST_POCKETS = 40;
@@ -37,24 +36,24 @@ const asHousehold = (row: Doc<"moneyHouseholds">): Household => ({
   takeHomePence: row.takeHomePence, bills: row.bills,
 });
 
-async function savedHousehold(ctx: QueryCtx) {
-  const user = await getCurrentUser(ctx);
-  if (!user) return null;
-  return await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+export async function savedHousehold(ctx: QueryCtx, spaceId?: Id<"moneySpaces">) {
+  const money = await optionalMoney(ctx, spaceId);
+  if (!money) return null;
+  return await ctx.db.query("moneyHouseholds").withIndex("by_space", (q) => q.eq("spaceId", money.space._id)).unique();
 }
 
 export const household = query({
-  args: {},
-  handler: async (ctx) => {
-    const row = await savedHousehold(ctx);
+  args: { spaceId: spaceArg },
+  handler: async (ctx, args) => {
+    const row = await savedHousehold(ctx, args.spaceId);
     return row ? asHousehold(row) : null;
   },
 });
 
 export const saveHousehold = mutation({
-  args: householdArgs,
+  args: { ...householdArgs, spaceId: spaceArg },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const { space } = await requireMoney(ctx, args.spaceId);
     if (args.bills.length > MOST_BILLS) throw new Error("That is more bills than can be kept");
     const fields = {
       adults: count(args.adults, 1, 6),
@@ -67,17 +66,17 @@ export const saveHousehold = mutation({
         .filter((b) => b.name && b.pence > 0),
       updatedAt: Date.now(),
     };
-    const existing = await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+    const existing = await ctx.db.query("moneyHouseholds").withIndex("by_space", (q) => q.eq("spaceId", space._id)).unique();
     if (existing) await ctx.db.patch(existing._id, fields);
-    else await ctx.db.insert("moneyHouseholds", { userId: user._id, ...fields });
+    else await ctx.db.insert("moneyHouseholds", { spaceId: space._id, ...fields });
   },
 });
 
 /** The plan for the saved household, with a short summary and how an example payment would be shared. */
 export const plan = query({
-  args: { incomePence: v.optional(v.number()) },
+  args: { spaceId: spaceArg, incomePence: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const row = await savedHousehold(ctx);
+    const row = await savedHousehold(ctx, args.spaceId);
     if (!row) return null;
     const made = planHousehold(asHousehold(row));
     const income = args.incomePence && args.incomePence > 0 && args.incomePence <= MAX_PENCE ? args.incomePence : row.takeHomePence;
@@ -85,15 +84,15 @@ export const plan = query({
   },
 });
 
-/** Sets the caps of the user's pockets to the plan's, creating any that are missing. */
+/** Sets the caps of the space's pockets to the plan's, creating any that are missing. */
 export const applyPlan = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const { user, profile } = await requireMoney(ctx);
-    const row = await ctx.db.query("moneyHouseholds").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+  args: { spaceId: spaceArg },
+  handler: async (ctx, args) => {
+    const { space, profile } = await requireMoney(ctx, args.spaceId);
+    const row = await ctx.db.query("moneyHouseholds").withIndex("by_space", (q) => q.eq("spaceId", space._id)).unique();
     if (!row) throw new Error("Tell the planner about your household first");
     const made = planHousehold(asHousehold(row));
-    const pockets = await pocketsOf(ctx, user._id);
+    const pockets = await pocketsOf(ctx, space._id);
     const now = Date.now();
     let changed = 0;
     for (const wanted of made.pockets) {
@@ -116,7 +115,7 @@ export const applyPlan = mutation({
       }
       const today = ukDay(now);
       const row = {
-        userId: user._id, name: template.name, icon: template.icon, color: template.color, templateKey: template.key,
+        spaceId: space._id, name: template.name, icon: template.icon, color: template.color, templateKey: template.key,
         categories: template.categories, capPence: wanted.capPence, leftover: template.key === "bills" ? ("none" as const) : ("save" as const),
         sortOrder: pockets.length ? pockets[pockets.length - 1].sortOrder + 1 : 0,
         fromDay: today > profile.startDay ? today : profile.startDay, createdAt: now,

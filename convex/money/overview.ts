@@ -7,21 +7,22 @@ import { pace, pocketStates } from "../lib/money/budget";
 import { balanceAt, spendsOf } from "../lib/money/ledger";
 import { weekly } from "../lib/money/weekly";
 import { isDay, ukDay } from "../lib/money/period";
-import { carriedInto, closesOf, entriesBetween, movesFor, optionalMoney, plansFor, pocketsOf, savingsOf, windowFor } from "./helpers";
+import { carriedInto, closesOf, entriesBetween, memberNames, movesFor, optionalMoney, plansFor, pocketsOf, savingsOf, spaceArg, windowFor } from "./helpers";
+import { describe, FORMER } from "./spaceInfo";
 
 const dayArg = (today: string) => (isDay(today) ? today : ukDay());
 
 /** The present period as it stands. */
 export async function standing(ctx: QueryCtx, profile: Doc<"moneyProfiles">, today: string) {
-  const { userId } = profile;
-  const closes = await closesOf(ctx, userId);
+  const { spaceId } = profile;
+  const closes = await closesOf(ctx, spaceId);
   const window = windowFor(profile, closes, today);
-  const entries = await entriesBetween(ctx, userId, window.from, window.period.end);
-  const pockets = await pocketsOf(ctx, userId);
+  const entries = await entriesBetween(ctx, spaceId, window.from, window.period.end);
+  const pockets = await pocketsOf(ctx, spaceId);
   const range = { start: window.from, end: window.period.end };
   const states = pocketStates(
     plansFor(pockets, window, entries), spendsOf(entries), range,
-    await movesFor(ctx, userId, window.period.start), carriedInto(closes, window)
+    await movesFor(ctx, spaceId, window.period.start), carriedInto(closes, window)
   );
   const byId = new Map<string, Doc<"pockets">>(pockets.map((p) => [p._id, p]));
   const spends = spendsOf(entries);
@@ -45,16 +46,16 @@ export async function standing(ctx: QueryCtx, profile: Doc<"moneyProfiles">, tod
 }
 
 export const overview = query({
-  args: { today: v.string() },
+  args: { today: v.string(), spaceId: spaceArg },
   handler: async (ctx, args) => {
-    const money = await optionalMoney(ctx);
+    const money = await optionalMoney(ctx, args.spaceId);
     if (!money) return { ready: false as const };
-    const { profile, user } = money;
+    const { profile, space } = money;
     const today = dayArg(args.today);
     const { window, closes, entries, states, cards } = await standing(ctx, profile, today);
 
-    const savingsPence = await savingsOf(ctx, user._id, closes);
-    const since = profile.balanceDay ? await entriesBetween(ctx, user._id, profile.balanceDay) : [];
+    const savingsPence = await savingsOf(ctx, space._id, closes);
+    const since = profile.balanceDay ? await entriesBetween(ctx, space._id, profile.balanceDay) : [];
     const balancePence = balanceAt(profile, since);
     const freePence = balancePence === undefined ? undefined : balancePence - savingsPence;
 
@@ -69,9 +70,23 @@ export const overview = query({
     const spendable = Math.max(0, freePence === undefined ? left : Math.min(left, freePence));
     const safeTodayPence = flexible.length && daysLeft ? Math.floor(spendable / daysLeft) : undefined;
 
+    // In a joint space, who spent what this period
+    let spentBy: { name: string; pence: number }[] | undefined;
+    if (space.kind === "joint") {
+      const names = await memberNames(ctx, space._id);
+      const totals = new Map<string, number>();
+      for (const e of live) {
+        if (e.direction !== "out") continue;
+        const who = e.addedBy ? (names.get(e.addedBy) ?? FORMER) : "Bank";
+        totals.set(who, (totals.get(who) ?? 0) + e.pence);
+      }
+      spentBy = [...totals].map(([name, pence]) => ({ name, pence })).sort((a, b) => b.pence - a.pence);
+    }
+
     const last = closes.length ? closes.reduce((a, b) => (a.end > b.end ? a : b)) : undefined;
     return {
       ready: true as const,
+      space: await describe(ctx, space),
       period: window.period,
       from: window.from,
       daysLeft,
@@ -82,6 +97,7 @@ export const overview = query({
       goal: profile.goalPence ? { name: profile.goalName ?? "Savings goal", pence: profile.goalPence } : undefined,
       incomePence,
       spentPence,
+      spentBy,
       capPence: cards.filter((c) => !c.uncapped).reduce((sum, c) => sum + c.limitPence, 0),
       safeTodayPence,
       pockets: cards.filter((c) => !c.archived || c.spentPence !== 0),
@@ -94,29 +110,32 @@ export const overview = query({
 const MOST_ROWS = 200;
 
 export const activity = query({
-  args: { today: v.string(), pocketId: v.optional(v.id("pockets")), unsortedOnly: v.optional(v.boolean()) },
+  args: { today: v.string(), spaceId: spaceArg, pocketId: v.optional(v.id("pockets")), unsortedOnly: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const money = await optionalMoney(ctx);
+    const money = await optionalMoney(ctx, args.spaceId);
     if (!money) return [];
     const newest = await ctx.db
       .query("moneyEntries")
-      .withIndex("by_user_day", (q) => q.eq("userId", money.user._id))
+      .withIndex("by_space_day", (q) => q.eq("spaceId", money.space._id))
       .order("desc")
       .take(args.pocketId || args.unsortedOnly ? 1000 : MOST_ROWS);
-    return newest
+    const rows = newest
       .filter((e) => !args.pocketId || e.parts.some((p) => p.pocketId === args.pocketId))
       .filter((e) => !args.unsortedOnly || (e.direction === "out" && !e.transfer && e.parts.some((p) => !p.pocketId)))
       .slice(0, MOST_ROWS);
+    // In a joint space, say who added each line
+    const names = money.space.kind === "joint" ? await memberNames(ctx, money.space._id) : undefined;
+    return rows.map((e) => ({ ...e, addedByName: names && e.addedBy ? (names.get(e.addedBy) ?? FORMER) : undefined, ownReceipt: !!e.receiptId && e.addedBy === money.user._id }));
   },
 });
 
 export const pocket = query({
-  args: { today: v.string(), pocketId: v.id("pockets") },
+  args: { today: v.string(), spaceId: spaceArg, pocketId: v.id("pockets") },
   handler: async (ctx, args) => {
-    const money = await optionalMoney(ctx);
+    const money = await optionalMoney(ctx, args.spaceId);
     if (!money) return null;
     const found = await ctx.db.get(args.pocketId);
-    if (!found || found.userId !== money.user._id) return null;
+    if (!found || found.spaceId !== money.space._id) return null;
     const { window, entries, cards } = await standing(ctx, money.profile, dayArg(args.today));
     const card = cards.find((c) => c.pocketId === found._id);
     if (!card) return null;
@@ -135,13 +154,13 @@ export const pocket = query({
 });
 
 export const savings = query({
-  args: {},
-  handler: async (ctx) => {
-    const money = await optionalMoney(ctx);
+  args: { spaceId: spaceArg },
+  handler: async (ctx, args) => {
+    const money = await optionalMoney(ctx, args.spaceId);
     if (!money) return null;
-    const { user, profile } = money;
-    const closes = await closesOf(ctx, user._id);
-    const moves = await ctx.db.query("savingsMoves").withIndex("by_user", (q) => q.eq("userId", user._id)).collect();
+    const { space, profile } = money;
+    const closes = await closesOf(ctx, space._id);
+    const moves = await ctx.db.query("savingsMoves").withIndex("by_space", (q) => q.eq("spaceId", space._id)).collect();
     const events = [
       ...closes.map((c) => ({ day: c.end, pence: c.sweptPence, withheldPence: c.withheldPence, label: "Kept under your caps", lines: c.lines.filter((l) => l.savedPence > 0).map((l) => ({ name: l.name, pence: l.savedPence })) })),
       ...moves.map((m) => ({ day: m.day, pence: m.pence, withheldPence: 0, label: m.note ?? (m.pence < 0 ? "Taken out" : "Added by hand"), lines: [] })),
