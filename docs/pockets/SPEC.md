@@ -52,3 +52,17 @@ Pain points this design answers (themes seen across budgeting-app complaints, no
 1. Push, open a PR, and hand to the CI gatekeeper (after review fixes).
 2. Bank data provider and who signs up.
 3. Whether to build notification capture.
+
+## Joint money (decided 2026-12-07)
+
+- Every ledger belongs to a `moneySpaces` row: a person's own ("personal") or a shared "joint" space. All money tables are keyed by `spaceId`; spends record `addedBy`.
+- Joint spaces: up to 6 people (outstanding invites count), up to 3 joint spaces per person. Joined with a one-use, 7-day code. Only creating a space or an invite needs Premium (`partnerMode`); joining is free. A code stops working when the person who made it leaves.
+- Personal pockets stay private. Everyone in a joint space is equal for spending, caps and the planner; only the person who started it can remove someone. If they leave or delete their account the role passes to the longest-standing member; the last person out deletes the space.
+- Receipts and shopping lists feed one space per person (`takesReceipts`), their own pockets by default; changeable in the joint space's Members panel. A receipt already counted stays in its space, but its owner no longer changes it once they have left.
+- A person whose account is deleted shows as "Former member" on their old spends.
+- Not built: moving a spend between spaces, per-member caps, push notifications.
+
+### Decisions 2026-12-07 (after review)
+
+- A joint space takes a member's receipts and lists only when they switch it on.
+- Imported statement lines are kept per member: two members' matching lines both count. Importing the same joint-account statement twice shows it twice.

@@ -10,6 +10,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
 import type { Choice } from "./AddEntryModal";
+import { useMoneySpace } from "./space";
 import { Chip, errorText, Field, Row, shortDay, TextButton } from "./ui";
 
 export function EntryModal({ entry, pockets, onClose, onOverspend }: {
@@ -18,6 +19,7 @@ export function EntryModal({ entry, pockets, onClose, onOverspend }: {
   const assign = useMutation(api.money.entries.assign);
   const markTransfer = useMutation(api.money.entries.markTransfer);
   const remove = useMutation(api.money.entries.remove);
+  const spaceId = useMoneySpace();
   const router = useRouter();
   const { alert } = useGlassAlert();
   const [remember, setRemember] = useState(true);
@@ -52,7 +54,7 @@ export function EntryModal({ entry, pockets, onClose, onOverspend }: {
     // What this line already takes from that pocket is not counted twice
     const already = entry!.parts.filter((p) => p.pocketId === pocketId).reduce((sum, p) => sum + p.pence, 0);
     const room = pocket ? pocket.leftPence + already : 0;
-    const saved = await run(() => assign({ entryId: entry!._id as Id<"moneyEntries">, parts: [{ pocketId, pence: entry!.pence }], remember }));
+    const saved = await run(() => assign({ spaceId, entryId: entry!._id as Id<"moneyEntries">, parts: [{ pocketId, pence: entry!.pence }], remember }));
     if (saved && entry!.direction === "out" && pocket && !pocket.uncapped && entry!.pence > room) onOverspend?.(pocket, entry!.pence - Math.max(0, room));
   };
 
@@ -67,7 +69,7 @@ export function EntryModal({ entry, pockets, onClose, onOverspend }: {
   const confirmRemove = () =>
     alert("Remove this line?", "It will no longer count towards your pockets or balance.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: () => run(() => remove({ entryId: entry._id as Id<"moneyEntries"> })) },
+      { text: "Remove", style: "destructive", onPress: () => run(() => remove({ spaceId, entryId: entry._id as Id<"moneyEntries"> })) },
     ]);
 
   return (
@@ -111,8 +113,8 @@ export function EntryModal({ entry, pockets, onClose, onOverspend }: {
 
       <View style={styles.links}>
         {entry.direction === "out" ? <TextButton label={splitting ? "One pocket" : "Split"} iconName="call-split" onPress={() => setSplitting(!splitting)} /> : null}
-        {entry.receiptId ? <TextButton label="Receipt" iconName="receipt" onPress={() => { onClose(); router.push(`/receipt/${entry.receiptId}/confirm` as never); }} /> : null}
-        <TextButton label="Moved between my accounts" iconName="swap-horizontal" onPress={() => run(() => markTransfer({ entryId: entry._id as Id<"moneyEntries"> }))} />
+        {entry.receiptId && entry.ownReceipt !== false ? <TextButton label="Receipt" iconName="receipt" onPress={() => { onClose(); router.push(`/receipt/${entry.receiptId}/confirm` as never); }} /> : null}
+        <TextButton label="Moved between my accounts" iconName="swap-horizontal" onPress={() => run(() => markTransfer({ spaceId, entryId: entry._id as Id<"moneyEntries"> }))} />
         <TextButton label="Remove" iconName="delete-outline" color={colors.accent.error} onPress={confirmRemove} />
       </View>
     </GlassModal>

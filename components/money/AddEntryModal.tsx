@@ -10,6 +10,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { guessPocketKey } from "@/convex/lib/money/categorize";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
 import { addDays, ukDay } from "@/convex/lib/money/period";
+import { useMoneySpace } from "./space";
 import { Chip, errorText, Field } from "./ui";
 
 export interface Choice {
@@ -29,6 +30,7 @@ export function AddEntryModal({ visible, pockets, startPocket, onClose, onOversp
   onOverspend?: (pocket: Choice, overPence: number) => void;
 }) {
   const add = useMutation(api.money.entries.add);
+  const spaceId = useMoneySpace();
   const { alert } = useGlassAlert();
   const [direction, setDirection] = useState<"out" | "in">("out");
   const [amount, setAmount] = useState("");
@@ -60,7 +62,7 @@ export function AddEntryModal({ visible, pockets, startPocket, onClose, onOversp
     }
     setSaving(true);
     try {
-      const result = await add({ direction, pence, merchant, pocketId, day: addDays(ukDay(), -daysAgo) });
+      const result = await add({ spaceId, direction, pence, merchant, pocketId, day: addDays(ukDay(), -daysAgo) });
       onClose();
       if (result.joined) alert("Already counted", "This matched a payment on your statement, so it was not added twice.");
       else if (direction === "out" && pocket && !pocket.uncapped && pence > pocket.leftPence) onOverspend?.(pocket, pence - Math.max(0, pocket.leftPence));

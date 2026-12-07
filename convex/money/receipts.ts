@@ -13,15 +13,18 @@ import { findTwin } from "../lib/money/ledger";
 import { MAX_PENCE, toPence } from "../lib/money/pence";
 import { addDays, ukDay } from "../lib/money/period";
 import { recloseDay } from "./close";
-import { entriesBetween, pocketsOf, profileOf } from "./helpers";
+import { entriesBetween, pocketsOf, profileOf, receiptSpaceOf } from "./helpers";
 import { rulesOf } from "./record";
 
 const entryFor = (ctx: MutationCtx, receiptId: Id<"receipts">) =>
   ctx.db.query("moneyEntries").withIndex("by_receipt", (q) => q.eq("receiptId", receiptId)).first();
 
-async function partsFor(ctx: MutationCtx, userId: Id<"users">, receipt: Doc<"receipts">, pence: number) {
-  const pockets = (await pocketsOf(ctx, userId)).filter((p) => !p.archivedDay);
-  const shop = choosePocket(receipt.storeName, pockets, await rulesOf(ctx, userId))
+const stillIn = async (ctx: MutationCtx, userId: Id<"users">, spaceId: Id<"moneySpaces">) =>
+  !!(await ctx.db.query("moneyMembers").withIndex("by_space_user", (q) => q.eq("spaceId", spaceId).eq("userId", userId)).first());
+
+async function partsFor(ctx: MutationCtx, spaceId: Id<"moneySpaces">, receipt: Doc<"receipts">, pence: number) {
+  const pockets = (await pocketsOf(ctx, spaceId)).filter((p) => !p.archivedDay);
+  const shop = choosePocket(receipt.storeName, pockets, await rulesOf(ctx, spaceId))
     ?? pockets.find((p) => p.templateKey === "other");
   const parts: Part[] = splitByItems(pence, receipt.items, pockets, shop);
   return parts.map((p) => ({ pocketId: p.pocketId as Id<"pockets"> | undefined, pence: p.pence }));
@@ -30,9 +33,14 @@ async function partsFor(ctx: MutationCtx, userId: Id<"users">, receipt: Doc<"rec
 async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const receipt = await ctx.db.get(receiptId);
   if (!receipt || receipt.isAdminSeed) return;
-  const profile = await profileOf(ctx, receipt.userId);
-  if (!profile) return;
   const existing = await entryFor(ctx, receiptId);
+  // A receipt already counted stays where it is; a new one goes where its owner chose
+  const space = existing ? await ctx.db.get(existing.spaceId) : await receiptSpaceOf(ctx, receipt.userId);
+  if (!space) return;
+  // Someone who has left a space no longer changes what it recorded
+  if (existing && !(await stillIn(ctx, receipt.userId, space._id))) return;
+  const profile = await profileOf(ctx, space._id);
+  if (!profile) return;
   if (receipt.isHidden) return;
   if (receipt.processingStatus !== "completed") return;
 
@@ -41,39 +49,43 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   if (!(pence > 0) || pence > MAX_PENCE || day < profile.startDay) return;
   const merchant = receipt.storeName.slice(0, 80);
   const now = Date.now();
-  const parts = await partsFor(ctx, receipt.userId, receipt, pence);
+  const parts = await partsFor(ctx, space._id, receipt, pence);
 
   if (existing) {
     // The bank's figure and date are the truth of a line it has confirmed
     if (existing.externalId && existing.pence !== pence) return;
     const moved = existing.externalId ? {} : { day, pence, merchant };
     await ctx.db.patch(existing._id, { ...moved, parts, updatedAt: now });
-    await recloseDay(ctx, receipt.userId, existing.day);
-    if (day !== existing.day) await recloseDay(ctx, receipt.userId, day);
+    await recloseDay(ctx, space._id, existing.day);
+    if (day !== existing.day) await recloseDay(ctx, space._id, day);
     return;
   }
 
-  const nearby = await entriesBetween(ctx, receipt.userId, addDays(day, -3), addDays(day, 3));
-  const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, nearby);
+  const nearby = await entriesBetween(ctx, space._id, addDays(day, -3), addDays(day, 3));
+  // What another member typed in is their own spend, however alike it looks
+  const mine = nearby.filter((e) => e.source !== "manual" || e.addedBy === receipt.userId);
+  const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, mine);
   if (twin) {
     await ctx.db.patch(twin._id, { receiptId, parts, transfer: undefined, updatedAt: now });
-    await recloseDay(ctx, receipt.userId, twin.day);
+    await recloseDay(ctx, space._id, twin.day);
     return;
   }
   await ctx.db.insert("moneyEntries", {
-    userId: receipt.userId, day, direction: "out", pence, merchant, parts,
+    spaceId: space._id, addedBy: receipt.userId, day, direction: "out", pence, merchant, parts,
     source: "receipt", receiptId, createdAt: now, updatedAt: now,
   });
-  await recloseDay(ctx, receipt.userId, day);
+  await recloseDay(ctx, space._id, day);
 }
 
 async function unlink(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const entry = await entryFor(ctx, receiptId);
   if (!entry) return;
+  const receipt = await ctx.db.get(receiptId);
+  const gone = receipt ? !(await stillIn(ctx, receipt.userId, entry.spaceId)) : false;
   // A line the bank or the user also recorded stays; only the receipt leaves it
-  if (entry.source === "receipt" && !entry.externalId) await ctx.db.delete(entry._id);
+  if (entry.source === "receipt" && !entry.externalId && !gone) await ctx.db.delete(entry._id);
   else await ctx.db.patch(entry._id, { receiptId: undefined, updatedAt: Date.now() });
-  await recloseDay(ctx, entry.userId, entry.day);
+  await recloseDay(ctx, entry.spaceId, entry.day);
 }
 
 /**

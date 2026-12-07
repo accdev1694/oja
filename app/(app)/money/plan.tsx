@@ -5,6 +5,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 
 import { GlassButton, GlassCard, GlassScreen, SimpleHeader, colors, spacing, typography, useGlassAlert } from "@/components/ui/glass";
 import { Chip, errorText, Field, TextButton } from "@/components/money/ui";
+import { useMoneySpace } from "@/components/money/space";
 import { api } from "@/convex/_generated/api";
 import { GUIDANCE_NOTE } from "@/convex/lib/money/advice";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
@@ -13,12 +14,13 @@ type Housing = "mortgage" | "rent" | "none";
 interface Bill { name: string; amount: string }
 
 export default function PlanScreen() {
+  const spaceId = useMoneySpace();
   const router = useRouter();
   const { alert } = useGlassAlert();
-  const saved = useQuery(api.money.planner.household);
+  const saved = useQuery(api.money.planner.household, { spaceId });
   const [income, setIncome] = useState("");
   const [sharing, setSharing] = useState("");
-  const result = useQuery(api.money.planner.plan, { incomePence: parsePence(sharing) || undefined });
+  const result = useQuery(api.money.planner.plan, { spaceId, incomePence: parsePence(sharing) || undefined });
   const save = useMutation(api.money.planner.saveHousehold);
   const apply = useMutation(api.money.planner.applyPlan);
   const explain = useAction(api.ai.moneyPlan.explainPlan);
@@ -58,7 +60,7 @@ export default function PlanScreen() {
     if (parsed.some((b) => b.pence === undefined)) return alert("Check the bills", "Each bill needs an amount such as 45.");
     setBusy(true);
     try {
-      await save({ adults, children, housingKind: kind, housingPence: rent, takeHomePence: takeHome, bills: parsed.map((b) => ({ name: b.name, pence: b.pence ?? 0 })) });
+      await save({ spaceId, adults, children, housingKind: kind, housingPence: rent, takeHomePence: takeHome, bills: parsed.map((b) => ({ name: b.name, pence: b.pence ?? 0 })) });
       setTalk(null);
     } catch (error) {
       alert("Could not save", errorText(error));
@@ -70,7 +72,7 @@ export default function PlanScreen() {
   async function explainIt() {
     setBusy(true);
     try {
-      setTalk(await explain({ incomePence: parsePence(sharing) || undefined }));
+      setTalk(await explain({ spaceId, incomePence: parsePence(sharing) || undefined }));
     } catch (error) {
       alert("Could not explain", errorText(error));
     } finally {
@@ -85,7 +87,7 @@ export default function PlanScreen() {
         text: "Apply",
         onPress: async () => {
           try {
-            const done = await apply();
+            const done = await apply({ spaceId });
             alert("Done", done.changed ? `${done.changed} pocket${done.changed === 1 ? "" : "s"} updated.` : "Your pockets already match.");
             router.back();
           } catch (error) {

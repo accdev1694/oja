@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { GlassCard, colors, spacing, typography } from "@/components/ui/glass";
 import { api } from "@/convex/_generated/api";
 import type { Tone } from "@/convex/lib/money/insights";
+import { useMoneySpace } from "./space";
 import type { IconName } from "./ui";
 
 const LOOK: Record<Tone, { icon: IconName; color: string }> = {
@@ -19,7 +20,8 @@ const LOOK: Record<Tone, { icon: IconName; color: string }> = {
 
 export function Insights({ today }: { today: string }) {
   const router = useRouter();
-  const items = useQuery(api.money.insightsQuery.insights, { today });
+  const spaceId = useMoneySpace();
+  const items = useQuery(api.money.insightsQuery.insights, { today, spaceId });
   if (!items || items.length === 0) return null;
   return (
     <View style={styles.list}>
