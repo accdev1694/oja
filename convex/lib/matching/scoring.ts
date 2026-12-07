@@ -5,8 +5,9 @@
  * calculation for the multi-signal matching system.
  */
 
-import { normalizeItemName, calculateSimilarity, isDuplicateItemName } from "../fuzzyMatch";
+import { normalizeItemName, calculateSimilarity, hasWordClash, isDuplicateItemName } from "../fuzzyMatch";
 import { calculateTokenOverlap } from "./tokenization";
+import { hasQualifierConflict } from "../itemQualifiers";
 import type { ReceiptItem, CandidateItem, MatchConfig } from "./types";
 import { DEFAULT_CONFIG } from "./types";
 
@@ -149,6 +150,11 @@ export function calculateMatchScore(
     // Boost score if fuzzy match confirms
     weightedScore = Math.min(weightedScore + 15, 100);
     if (!reasons.includes("fuzzy_duplicate")) reasons.push("fuzzy_duplicate");
+  }
+
+  // Price and category can agree for two different products: never match those on their own
+  if (hasWordClash(receiptItem.name, candidate.name) || hasQualifierConflict(receiptItem.name, candidate.name)) {
+    weightedScore = Math.min(weightedScore, config.highConfidenceThreshold - 1);
   }
 
   return { score: Math.round(weightedScore), reasons };

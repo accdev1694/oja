@@ -4,6 +4,7 @@ import {
   normalizeItemName,
   findFuzzyMatches,
 } from "../../lib/text/fuzzyMatch";
+import { hasWordClash, isDuplicateItemName } from "../../convex/lib/fuzzyMatch";
 
 describe("normalizeItemName", () => {
   it("lowercases and trims", () => {
@@ -230,5 +231,22 @@ describe("levenshteinDistance - additional edge cases", () => {
   it("returns length of other string when one is empty", () => {
     expect(levenshteinDistance("", "hello")).toBe(5);
     expect(levenshteinDistance("hello", "")).toBe(5);
+  });
+});
+
+describe("one word that is a different word", () => {
+  it.each([
+    ["Milk Chocolate", "Mint Chocolate"],
+    ["Pork Sausages", "Beef Sausages"],
+  ])("keeps %s apart from %s", (a, b) => {
+    expect(isDuplicateItemName(a, b)).toBe(false);
+  });
+
+  it.each([
+    ["Greek Yoghurt", "Greek Yogurt"],
+    ["Chkn Breast Fillets", "Chicken Breast Fillets"],
+    ["Brocolli Florets", "Broccoli Florets"],
+  ])("still joins the spellings %s and %s", (a, b) => {
+    expect(hasWordClash(a, b)).toBe(false);
   });
 });

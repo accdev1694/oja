@@ -8,6 +8,7 @@
  * Called from both listItems.addBatchFromScan and pantryItems.addBatchFromScan.
  */
 
+import { isSameSize, sizeLabel } from "./sameSize";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { isValidProductName, variantKey } from "./communityHelpers";
@@ -226,12 +227,18 @@ export async function enrichGlobalFromReceipt(
     }
 
     // ── 2. Update Communal Prices (The "Price Engine") ───────────────────────
-    const existingPrice = await ctx.db
+    const rows = await ctx.db
       .query("currentPrices")
       .withIndex("by_item_store_region", (q) =>
         q.eq("normalizedName", normalizedBase).eq("storeName", receipt.storeName).eq("region", region)
       )
-      .first();
+      .collect();
+    // Each size has its own price: 4 pints must not overwrite or average into 2
+    const wanted = sizeLabel(cleanedSize, cleanedUnit);
+    const existingPrice = rows.find((row) => {
+      const given = sizeLabel(row.size, row.unit);
+      return wanted ? !!given && isSameSize(wanted, given) : !given;
+    });
 
     if (existingPrice) {
       const oldAverage = existingPrice.averagePrice ?? existingPrice.unitPrice;

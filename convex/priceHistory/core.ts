@@ -1,8 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
-import { normalizeStoreName } from "../lib/storeNormalizer";
-import { pricesCanBeShared } from "../receipts/trust";
+import { saveOwnHistory } from "../receipts/history";
 
 /**
  * Save price history from receipt items
@@ -33,41 +32,7 @@ export const savePriceHistoryFromReceipt = mutation({
       throw new Error("Receipt not found or unauthorized");
     }
 
-    if (!pricesCanBeShared(receipt)) return { count: 0 };
-
-    // Save price history for each item
-    const now = Date.now();
-    const priceHistoryIds: Id<"priceHistory">[] = [];
-
-    // Normalize store name once for all items
-    const normalizedStoreId = normalizeStoreName(receipt.storeName);
-    const region = user.postcodePrefix || user.country || "UK";
-
-    for (const item of receipt.items) {
-      const priceHistoryId = await ctx.db.insert("priceHistory", {
-        userId: user._id,
-        receiptId: args.receiptId,
-        itemName: item.name,
-        normalizedName: item.name.toLowerCase().trim(),
-        // Pass through size/unit from receipt when available
-        ...(item.size && { size: item.size }),
-        ...(item.unit && { unit: item.unit }),
-        price: item.totalPrice,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        storeName: receipt.storeName,
-        storeAddress: receipt.storeAddress,
-        // Include normalized store ID if available
-        ...(normalizedStoreId && { normalizedStoreId }),
-        region,
-        purchaseDate: receipt.purchaseDate,
-        createdAt: now,
-      });
-
-      priceHistoryIds.push(priceHistoryId);
-    }
-
-    return { count: priceHistoryIds.length };
+    return { count: await saveOwnHistory(ctx, receipt) };
   },
 });
 

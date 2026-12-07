@@ -13,6 +13,7 @@ import { isValidSize as isSizeValid, cleanItemForStorage } from "../lib/itemName
 import { getEmergencyPriceEstimate } from "../lib/priceValidator";
 import { resolveCategory } from "../lib/priceKeywords";
 import { listSourceFromPantry } from "../lib/priceSource";
+import { preferReceipt } from "../lib/receiptPrice";
 import { Id } from "../_generated/dataModel";
 import { checkRateLimit as performRateLimitCheck } from "../lib/rateLimit";
 
@@ -96,18 +97,26 @@ export const create = mutation({
       if (priceSource !== "manual") priceConfidence ??= priceSource === "ai" ? 0.5 : 0.8;
     }
 
-    // Apply emergency estimates if needed
-    if (estimatedPrice === undefined || !isSizeValid(size, unit)) {
-      const emergency = getEmergencyPriceEstimate(name, category);
-      if (estimatedPrice === undefined) {
-        estimatedPrice = emergency.price;
-        priceSource = "ai";
-        priceConfidence = 0.3;
-      }
-      if (!isSizeValid(size, unit)) {
-        size = emergency.size;
-        unit = emergency.unit;
-      }
+    // The size shown must be the size priced, so a missing one is settled first
+    const emergency = getEmergencyPriceEstimate(name, category);
+    if (!isSizeValid(size, unit)) {
+      size = emergency.size;
+      unit = emergency.unit;
+    }
+
+    // A receipt from this shop, or failing that any receipt, comes before an estimate
+    const list = await ctx.db.get(args.listId);
+    ({ price: estimatedPrice, source: priceSource, confidence: priceConfidence } = await preferReceipt(
+      ctx,
+      { price: estimatedPrice, source: priceSource, confidence: priceConfidence },
+      { name, size, unit, store: list?.normalizedStoreId ?? list?.storeName, userId: user._id }
+    ));
+
+    // Zero-blank-price
+    if (estimatedPrice === undefined) {
+      estimatedPrice = emergency.price;
+      priceSource = "ai";
+      priceConfidence = 0.3;
     }
 
     // Final clean with resolved size/unit

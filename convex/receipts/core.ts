@@ -8,6 +8,7 @@ import { takeReading } from "./readings";
 import { correctClientTotal } from "../lib/receiptTotals";
 import { trackFunnelEvent, trackActivity } from "../lib/analytics";
 import { awardScanPoints } from "./award";
+import { learnReceipt } from "./learn";
 import { shareReceiptPrices } from "./share";
 import { adminEdit } from "./adminEdit";
 import { dropReceiptSpend, syncReceiptSpend } from "../money/receipts";
@@ -140,7 +141,10 @@ export const create = mutation({
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId, storeName: finalStoreName });
     }
-    if (isCompleted) await syncReceiptSpend(ctx, receiptId);
+    if (isCompleted) {
+      await syncReceiptSpend(ctx, receiptId);
+      await learnReceipt(ctx, receiptId);
+    }
 
     await trackFunnelEvent(ctx, user._id, "first_receipt");
     await trackActivity(ctx, user._id, "upload_receipt", { receiptId });
@@ -222,6 +226,7 @@ export const update = mutation({
       const finalStoreName = (updates.storeName as string) || receipt.storeName;
 
       await shareReceiptPrices(ctx as MutationCtx, args.id);
+      await learnReceipt(ctx, args.id);
       await trackFunnelEvent(ctx, user._id, "first_scan");
       await trackActivity(ctx, user._id, "receipt_processed", { receiptId: args.id, storeName: finalStoreName });
     }
@@ -250,6 +255,8 @@ export const remove = mutation({
 
     await ctx.db.patch(args.id, { isHidden: true });
     await dropReceiptSpend(ctx, args.id);
+    // Learning from a hidden receipt takes its history rows out
+    await learnReceipt(ctx, args.id);
     return { success: true };
   },
 });

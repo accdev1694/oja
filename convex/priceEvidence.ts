@@ -6,6 +6,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { anchorPrice, Anchor, Evidence, evidenceLines, isEvidenceFor, Target } from "./lib/priceAnchors";
 import { productWords } from "./lib/productWords";
+import { receiptPrice, ReceiptPrice } from "./lib/receiptPrice";
 import { normalizeStoreName } from "./lib/storeNormalizer";
 
 const RECENT = 300;
@@ -70,6 +71,17 @@ export interface Priced {
   region?: string;
 }
 
+const asAnchor = (paid: ReceiptPrice): Anchor => ({
+  price: paid.price,
+  basis: paid.atShop ? "same_shop" : "same_size",
+  source: paid.source === "personal" ? "own" : "shared",
+  confidence: paid.confidence,
+  count: 1,
+  firm: true,
+  low: paid.price,
+  high: paid.price,
+});
+
 export const forProduct = internalQuery({
   args: { clerkId: v.string(), name: v.string(), brand: v.optional(v.string()), size: v.optional(v.string()), storeName: v.optional(v.string()) },
   handler: async (ctx, args): Promise<Priced> => {
@@ -83,7 +95,12 @@ export const forProduct = internalQuery({
       region: user?.postcodePrefix,
     };
     const rows = await gatherEvidence(ctx, user, args);
-    return { anchor: anchorPrice(target, rows), lines: evidenceLines(rows), storeId: target.storeId, region: target.region };
+    const anchor = anchorPrice(target, rows);
+    // Any receipt for the item comes before an estimate, from whatever shop
+    const paid = anchor?.firm
+      ? null
+      : await receiptPrice(ctx, { name: args.name, size: args.size, store: target.storeId, userId: user?._id });
+    return { anchor: paid ? asAnchor(paid) : anchor, lines: evidenceLines(rows), storeId: target.storeId, region: target.region };
   },
 });
 

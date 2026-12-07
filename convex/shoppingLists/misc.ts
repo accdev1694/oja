@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { sizeFit } from "../lib/sameSize";
 import { mutation, query } from "../_generated/server";
 import {
   requireUser,
@@ -111,8 +112,9 @@ export const compareListAcrossStores = query({
           const exactMatch = storePrices.find((p) => p.size === itemSize);
           if (exactMatch) matchedPrice = exactMatch.averagePrice ?? exactMatch.unitPrice;
           else {
-            const sorted = [...storePrices].sort((a, b) => (a.averagePrice ?? a.unitPrice) - (b.averagePrice ?? b.unitPrice));
-            matchedPrice = sorted[0].averagePrice ?? sorted[0].unitPrice;
+            // A different size is never the price; a line with no size is
+            const usable = storePrices.filter((p) => sizeFit(item.size, item.unit, p) !== "wrong");
+            if (usable.length > 0) matchedPrice = Math.min(...usable.map((p) => p.averagePrice ?? p.unitPrice));
           }
         }
 

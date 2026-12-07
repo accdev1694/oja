@@ -127,7 +127,7 @@ describe("shared price data", () => {
   ])("writes no %s for a receipt the server never read", async (_name, mutation) => {
     const receipt = { userId: "me", storeName: "Lidl", purchaseDate: 1, items: [{ name: "Milk", quantity: 1, unitPrice: 99, totalPrice: 99 }] };
     const insert = jest.fn();
-    const db = { query: () => ({ withIndex: () => ({ unique: async () => ({ _id: "me" }) }) }), get: async () => receipt, insert };
+    const db = { query: () => ({ withIndex: () => ({ unique: async () => ({ _id: "me" }), collect: async () => [] }) }), get: async () => receipt, insert };
     const ctx = { db, auth: { getUserIdentity: async () => ({ subject: "c" }) } };
     await (mutation as unknown as Handler)._handler(ctx, { receiptId: "r" });
     expect(insert).not.toHaveBeenCalled();

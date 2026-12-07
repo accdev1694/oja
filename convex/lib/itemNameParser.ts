@@ -63,10 +63,15 @@ export function isValidSize(size?: string | null, unit?: string | null): boolean
   const numericValue = parseFloat(normalizedSize);
   if (!isNaN(numericValue) && numericValue <= 0) return false;
 
+  // No shop sells 43 pints in one carton: that is a till code read as a size
+  if (["pt", "pint", "pints"].includes(normalizedUnit) && numericValue > 12) return false;
+
   // Unit must exist in the size string OR be provided separately
   // If unit is provided separately, verify it matches what's in the size
   const extractedUnit = extractUnitFromSize(size);
-  if (extractedUnit && extractedUnit !== normalizedUnit) {
+  // "4 pints" with the unit "pint" is the same unit
+  const singular = (u: string) => (u === "pints" ? "pint" : u);
+  if (extractedUnit && singular(extractedUnit) !== singular(normalizedUnit)) {
     // Mismatch between size and unit - reject
     return false;
   }

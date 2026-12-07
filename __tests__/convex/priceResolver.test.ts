@@ -590,7 +590,7 @@ describe("Price Resolver", () => {
   // Bug fix: Crowdsourced variant filter uses correct AND logic for size+unit
   // ---------------------------------------------------------------------------
   describe("resolvePrice - crowdsourced variant AND filter (size + unit)", () => {
-    it("should match crowdsourced by variantName even if size+unit differ", async () => {
+    it("should not take another size's price just because the variant name matches", async () => {
       // No personal data
       mockCtx.db.collect.mockResolvedValueOnce([]);
 
@@ -622,9 +622,7 @@ describe("Price Resolver", () => {
         undefined
       );
 
-      // Should match because variantName matches (OR between name and size+unit)
-      expect(result.price).toBe(1.8);
-      expect(result.priceSource).toBe("crowdsourced");
+      expect(result.price).toBeNull();
     });
 
     it("should match crowdsourced by size+unit even if variantName differs", async () => {
