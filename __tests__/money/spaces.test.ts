@@ -4,6 +4,7 @@ import { start } from "../../convex/money/setup";
 import { optionalMoney, receiptSpaceOf, requireMoney } from "../../convex/money/helpers";
 import { purgeMoney } from "../../convex/money/purge";
 import { overview } from "../../convex/money/overview";
+import { recordTransactions } from "../../convex/money/record";
 
 jest.mock("../../convex/lib/featureGating", () => ({ requireFeature: jest.fn(async () => ({ allowed: true })) }));
 
@@ -245,5 +246,21 @@ describe("sharing receipts with a joint space", () => {
     expect(await receiptSpace(w, "ben")).toBe(spaceId);
     await run(setReceiptSpace, w.ctx, { spaceId, on: false });
     expect(await receiptSpace(w, "ben")).toBeNull();
+  });
+});
+
+describe("two members importing into one space", () => {
+  it("counts each one's matching line, and ignores a repeat of their own", async () => {
+    const w = world();
+    const spaceId = await joint(w);
+    await invite(w, spaceId, "ben");
+    const profile = w.tables.moneyProfiles.find((p) => p.spaceId === spaceId) as never;
+    const line = { day: new Date().toISOString().slice(0, 10), direction: "out" as const, pence: 290, merchant: "TfL", externalId: "csv:tfl:1" };
+    const from = async (who: string) =>
+      recordTransactions(w.ctx as never, profile, [line], "import", w.people[who] as never);
+
+    expect(await from("ann")).toMatchObject({ added: 1 });
+    expect(await from("ben")).toMatchObject({ added: 1, known: 0, matched: 0 });
+    expect(await from("ben")).toMatchObject({ added: 0, known: 1 });
   });
 });

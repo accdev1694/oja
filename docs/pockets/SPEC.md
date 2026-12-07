@@ -61,3 +61,8 @@ Pain points this design answers (themes seen across budgeting-app complaints, no
 - Receipts and shopping lists feed one space per person (`takesReceipts`), their own pockets by default; changeable in the joint space's Members panel. A receipt already counted stays in its space, but its owner no longer changes it once they have left.
 - A person whose account is deleted shows as "Former member" on their old spends.
 - Not built: moving a spend between spaces, per-member caps, push notifications.
+
+### Decisions 2026-12-07 (after review)
+
+- A joint space takes a member's receipts and lists only when they switch it on.
+- Imported statement lines are kept per member: two members' matching lines both count. Importing the same joint-account statement twice shows it twice.

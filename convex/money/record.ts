@@ -42,15 +42,17 @@ export async function recordTransactions(
   const pockets = (await pocketsOf(ctx, spaceId)).filter((p) => !p.archivedDay);
   const rules = await rulesOf(ctx, spaceId);
   const earliest = wanted.reduce((day, t) => (t.day < day ? t.day : day), wanted[0].day);
-  const nearby = await entriesBetween(ctx, spaceId, addDays(earliest, -4));
+  // Each member's bank is their own: a statement line only ever matches their entries
+  const theirs = (e: { addedBy?: typeof addedBy }) => !addedBy || !e.addedBy || e.addedBy === addedBy;
+  const nearby = (await entriesBetween(ctx, spaceId, addDays(earliest, -4))).filter(theirs);
   const touched = new Set<string>();
 
   for (const t of wanted) {
     const seen = await ctx.db
       .query("moneyEntries")
       .withIndex("by_space_external", (q) => q.eq("spaceId", spaceId).eq("externalId", t.externalId))
-      .first();
-    if (seen) {
+      .collect();
+    if (seen.some(theirs)) {
       result.known++;
       continue;
     }
