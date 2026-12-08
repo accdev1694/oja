@@ -27,7 +27,9 @@ export function sanitizeReceiptItems(raw: unknown[]): ParsedReceiptItem[] {
     const quantity = amount(item.quantity) || 1;
     const unit = amount(item.unitPrice);
     const total = amount(item.totalPrice);
-    const unitPrice = unit ?? (total ?? 0) / quantity;
+    // A printed rate (e.g. £2.40/kg) can be read as the price: for one item the line total is what was paid.
+    const isRate = quantity === 1 && unit !== undefined && total !== undefined && total > 0 && unit > total + 0.01;
+    const unitPrice = isRate ? total : unit ?? (total ?? 0) / quantity;
     const optional = {
       category: text(item.category),
       size: text(item.size),

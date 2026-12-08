@@ -20,6 +20,11 @@ export function listSourceFromPantry(pantrySource: string | undefined): ListPric
   return "ai";
 }
 
+/** A looked-up price's source as a list source; anything unknown is an estimate, never "typed". */
+export function lookedUpSource(source: string | undefined): Exclude<ListPriceSource, "manual"> {
+  return source === "personal" || source === "crowdsourced" ? source : "ai";
+}
+
 /** True when a pantry price was paid or typed, so it is not shown as "est.". */
 export function isRealPantryPrice(pantrySource: string | undefined): boolean {
   const source = listSourceFromPantry(pantrySource);

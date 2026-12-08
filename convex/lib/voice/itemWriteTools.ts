@@ -2,6 +2,7 @@ import { api } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
 import type { SizeVariant } from "./types";
 import type { Id, Doc } from "../../_generated/dataModel";
+import { lookedUpSource, type ListPriceSource } from "../priceSource";
 
 /** Enriched shopping list returned by getActive (includes computed fields) */
 type EnrichedShoppingList = Doc<"shoppingLists"> & {
@@ -88,8 +89,13 @@ export async function executeItemWriteTool(
       let newPrice = itemMatch.estimatedPrice;
       let sizeDisplay = (args.newSize as string);
 
+      let priceSource: ListPriceSource | undefined;
       if (matchingSize) {
-        newPrice = matchingSize.price ?? itemMatch.estimatedPrice;
+        // A typed price is never replaced by a looked-up one.
+        if (!itemMatch.priceOverride && matchingSize.price != null) {
+          newPrice = matchingSize.price;
+          priceSource = lookedUpSource(matchingSize.source);
+        }
         sizeDisplay = matchingSize.sizeNormalized || matchingSize.size || (args.newSize as string);
       }
 
@@ -97,6 +103,7 @@ export async function executeItemWriteTool(
         id: itemMatch._id,
         size: sizeDisplay,
         estimatedPrice: newPrice,
+        ...(priceSource && { priceSource }),
         sizeOverride: true,
       });
 
@@ -149,9 +156,12 @@ export async function executeItemWriteTool(
 
         if (matchingSize) {
           updates.size = matchingSize.sizeNormalized || matchingSize.size;
-          updates.estimatedPrice = matchingSize.price;
+          if (!lastItem.priceOverride && matchingSize.price != null) {
+            updates.estimatedPrice = matchingSize.price;
+            updates.priceSource = lookedUpSource(matchingSize.source);
+          }
           updates.sizeOverride = true;
-          changes.push(`${updates.size} at £${(matchingSize.price || 0).toFixed(2)}`);
+          changes.push(matchingSize.price != null ? `${updates.size} at £${matchingSize.price.toFixed(2)}` : String(updates.size));
         } else {
           updates.size = args.size as string;
           updates.sizeOverride = true;

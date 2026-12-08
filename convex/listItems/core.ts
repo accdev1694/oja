@@ -192,9 +192,14 @@ export const update = mutation({
     if (args.priority !== undefined) updates.priority = args.priority;
     if (args.notes !== undefined) updates.notes = args.notes;
 
-    if (args.estimatedPrice !== undefined) {
+    const lookedUp = args.priceOverride !== true && !!args.priceSource && args.priceSource !== "manual";
+    if (args.estimatedPrice !== undefined && !(lookedUp && item.priceOverride)) {
+      // A looked-up price never replaces one the user typed.
       updates.estimatedPrice = args.estimatedPrice;
-      if (args.priceOverride === true || args.estimatedPrice !== item.estimatedPrice) {
+      if (lookedUp) {
+        // A looked-up price (e.g. from a size change) keeps its real source and stays replaceable.
+        updates.priceSource = args.priceSource;
+      } else if (args.priceOverride === true || args.estimatedPrice !== item.estimatedPrice) {
         updates.priceOverride = true;
         updates.priceSource = "manual";
       }

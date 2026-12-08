@@ -1,5 +1,5 @@
 /** Every unlabelled or estimated price must reach listItems as "ai". */
-import { create } from "../../convex/listItems/core";
+import { create, update } from "../../convex/listItems/core";
 import { switchStore } from "../../convex/shoppingLists/misc";
 import { applyRefinedPrice } from "../../convex/listItems/pricing";
 
@@ -121,5 +121,30 @@ describe("applyRefinedPrice", () => {
       const { ctx } = makeCtx({}, { i1: { ...item, ...change } });
       await expect(apply(ctx, { itemId: "i1", price: 4.2 })).resolves.toBe(false);
     }
+  });
+});
+
+describe("listItems.update price provenance", () => {
+  const item = { _id: "i1", listId: "l1", name: "Milk", estimatedPrice: 1, priceSource: "ai" };
+  const change = update as unknown as Handler;
+
+  it("keeps a looked-up price's real source, not typed", async () => {
+    const { ctx } = makeCtx({ users }, { i1: item });
+    await change(ctx, { id: "i1", estimatedPrice: 1.5, priceSource: "personal" });
+    const patched = (ctx.db.patch as jest.Mock).mock.calls[0][1];
+    expect(patched).toMatchObject({ estimatedPrice: 1.5, priceSource: "personal" });
+    expect(patched.priceOverride).toBeUndefined();
+  });
+
+  it("still marks a plain price change as typed", async () => {
+    const { ctx } = makeCtx({ users }, { i1: item });
+    await change(ctx, { id: "i1", estimatedPrice: 2 });
+    expect((ctx.db.patch as jest.Mock).mock.calls[0][1]).toMatchObject({ priceOverride: true, priceSource: "manual" });
+  });
+
+  it("never replaces a typed price with a looked-up one", async () => {
+    const { ctx } = makeCtx({ users }, { i1: { ...item, priceOverride: true, priceSource: "manual" } });
+    await change(ctx, { id: "i1", estimatedPrice: 9, priceSource: "crowdsourced" });
+    expect((ctx.db.patch as jest.Mock).mock.calls[0][1].estimatedPrice).toBeUndefined();
   });
 });

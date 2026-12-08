@@ -7,8 +7,11 @@ import { normalizeStoreName } from "../lib/storeNormalizer";
  * `details` is set from that reading and nothing the app sends can set it.
  */
 export function pricesCanBeShared(receipt: Pick<Doc<"receipts">, "details" | "fraudFlags">): boolean {
-  return !!receipt.details && !receipt.fraudFlags?.includes("duplicate_hash");
+  return !!receipt.details && !receipt.fraudFlags?.some((flag) => REPEAT_FLAGS.includes(flag));
 }
+
+/** A receipt already seen (same photo, same receipt, or very likely the same) must not count twice. */
+const REPEAT_FLAGS = ["duplicate_hash", "duplicate_receipt", "possible_duplicate"];
 
 type ReadLine = NonNullable<Doc<"receipts">["readLines"]>[number];
 type SavedLine = { name: string; unitPrice: number; size?: string; unit?: string };

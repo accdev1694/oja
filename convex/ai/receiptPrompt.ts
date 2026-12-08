@@ -23,7 +23,7 @@ Otherwise, extract:
    - Size: The size/weight value separately (e.g., "2L", "500g", "6 pack"). null if no size is printed.
    - Unit: Unit of measurement (e.g., "L", "g", "pack", "pint"). null if size is null.
    - Quantity: Number of units purchased (default to 1). Handle "2 x £2.19" as quantity: 2.
-   - Unit price (price per single unit)
+   - Unit price (price per single unit, i.e. what one item cost). Never a printed rate such as "£2.40/kg" or "£1.20 per litre": for weighed or loose items use the amount charged for the line
    - Total price for that line item
    - Confidence: 0-100 how confident you are this item name and price are correct. Be honest — if you're guessing from blurry text, use 20-40. If clearly readable, use 80-100.
 5. Subtotal (if visible)
