@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { StyleSheet, Text, TextInput } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useMutation } from "convex/react";
 
@@ -8,6 +8,7 @@ import { useMoneySpace } from "@/components/money/space";
 import { errorText } from "@/components/money/ui";
 import { api } from "@/convex/_generated/api";
 import { MAX_STATEMENT_CHARS } from "@/convex/lib/money/statement";
+import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
 
 interface Result {
   added: number;
@@ -49,7 +50,7 @@ export default function ImportScreen() {
   return (
     <GlassScreen>
       <SimpleHeader title="Import statement" showBack accentColor={colors.semantic.pockets} subtitle="From your bank's CSV export" />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <SafeKeyboardAwareScrollView bottomOffset={24} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.muted}>
           In your banking app or website, export a statement as CSV, open it and copy everything, then paste it here. Payments you already added or scanned are matched, not counted twice. Importing the same file again is safe.
         </Text>
@@ -74,7 +75,7 @@ export default function ImportScreen() {
             {result.unsorted > 0 ? <Text style={[styles.muted, { color: colors.accent.warning }]}>{result.unsorted} need a pocket. Open Pockets to sort them; Oja remembers each choice.</Text> : null}
           </GlassCard>
         ) : null}
-      </ScrollView>
+      </SafeKeyboardAwareScrollView>
     </GlassScreen>
   );
 }

@@ -31,7 +31,7 @@ export function SpaceBar({ ownSetup, onOwnSetup }: { ownSetup: boolean; onOwnSet
 
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bar} contentContainerStyle={styles.row}>
         {own ? <Chip label="My pockets" iconName="wallet-outline" selected={!ownSetup && !active} onPress={() => { onOwnSetup(false); setMoneySpace(undefined); }} /> : (
           <Chip label="Set up my own" iconName="account-outline" selected={ownSetup} onPress={() => onOwnSetup(true)} />
         )}
@@ -51,5 +51,7 @@ export function SpaceBar({ ownSetup, onOwnSetup }: { ownSetup: boolean; onOwnSet
 }
 
 const styles = StyleSheet.create({
+  // Without this the bar shrinks to nothing beside a tall screen and clips its buttons
+  bar: { flexGrow: 0, flexShrink: 0 },
   row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
 });

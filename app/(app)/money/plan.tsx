@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 
@@ -9,6 +9,7 @@ import { useMoneySpace } from "@/components/money/space";
 import { api } from "@/convex/_generated/api";
 import { GUIDANCE_NOTE } from "@/convex/lib/money/advice";
 import { formatPence, parsePence } from "@/convex/lib/money/pence";
+import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
 
 type Housing = "mortgage" | "rent" | "none";
 interface Bill { name: string; amount: string }
@@ -111,7 +112,7 @@ export default function PlanScreen() {
   return (
     <GlassScreen>
       <SimpleHeader title="Plan with my family" showBack accentColor={colors.semantic.pockets} subtitle="Pockets that fit your household" />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <SafeKeyboardAwareScrollView bottomOffset={24} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <GlassCard>
           <View style={styles.counters}>
             {counter("Adults", adults, setAdults, 1, 6)}
@@ -181,7 +182,7 @@ export default function PlanScreen() {
           </>
         ) : null}
         <View style={styles.spacer} />
-      </ScrollView>
+      </SafeKeyboardAwareScrollView>
     </GlassScreen>
   );
 }

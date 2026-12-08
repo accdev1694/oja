@@ -1,7 +1,7 @@
 /** First visit: payday, what you hold, and which pockets to start with. */
 
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useMutation } from "convex/react";
 
 import { GlassButton, GlassCard, colors, spacing, typography, useGlassAlert } from "@/components/ui/glass";
@@ -10,6 +10,7 @@ import { POCKET_TEMPLATES } from "@/convex/lib/money/categorize";
 import { parsePence } from "@/convex/lib/money/pence";
 import { setMoneySpace } from "./space";
 import { Chip, errorText, Field } from "./ui";
+import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
 
 /** A starting point only; every figure can be changed */
 const SUGGESTED: Record<string, string> = { groceries: "200", household: "30", transport: "80", eating: "60", fun: "50", shopping: "50" };
@@ -66,7 +67,7 @@ export function Setup({ bottomPadding, joint, onDone }: { bottomPadding: number;
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]} keyboardShouldPersistTaps="handled">
+    <SafeKeyboardAwareScrollView bottomOffset={24} contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]} keyboardShouldPersistTaps="handled">
       {joint ? (
         <GlassCard>
           <Field label="What is this space called?" value={name} onChangeText={setName} maxLength={30} placeholder="e.g. Home" />
@@ -113,7 +114,7 @@ export function Setup({ bottomPadding, joint, onDone }: { bottomPadding: number;
       <GlassButton variant="primary" size="lg" onPress={begin} loading={saving} disabled={saving} fullWidth>
         {joint ? "Create joint space" : "Create my pockets"}
       </GlassButton>
-    </ScrollView>
+    </SafeKeyboardAwareScrollView>
   );
 }
 
