@@ -1,5 +1,6 @@
 import { dropOne, syncOne } from "../../convex/money/receipts";
 import { ukDay } from "../../convex/lib/money/period";
+import { recordTransactions } from "../../convex/money/record";
 import { finishTrip } from "../../convex/shoppingLists/trip";
 import { run } from "../mocks/moneyWorld";
 import { settle, shopper, sum } from "./shopHelpers";
@@ -125,5 +126,16 @@ describe("a shop's receipts, counted exactly once", () => {
     await settle(s);
     expect(done.skipped).toBeUndefined();
     expect(sum(s.entries())).toBe(4800 + 5000);
+  });
+
+  it("joins a bank line to a typed shop when the figures differ a little", async () => {
+    const s = await shopper();
+    await typed(s, 800);
+    const profile = s.w.tables.moneyProfiles[0];
+    await recordTransactions(s.w.ctx as never, profile as never, [{ day: ukDay(), direction: "out", pence: 845, merchant: "TESCO STORES 2041", externalId: "bank-7" }] as never, "import", s.w.people.ann as never);
+    expect(s.entries()).toHaveLength(1);
+    expect(s.entries()[0]).toMatchObject({ pence: 845, externalId: "bank-7", listId: s.listId });
+    await sync(s, await onList(s, 8.45));
+    expect(sum(s.entries())).toBe(845);
   });
 });
