@@ -1,6 +1,6 @@
 /** Joint money: a shared space people join by invite code, next to their own pockets. */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireCurrentUser } from "../lib/auth";
@@ -78,7 +78,7 @@ export const createJoint = mutation({
     const user = await requireCurrentUser(ctx);
     await requirePartnerMode(ctx, user._id);
     const joint = (await spacesOf(ctx, user._id)).filter((s) => s.space.kind === "joint");
-    if (joint.length >= MOST_JOINT) throw new Error("That is as many joint spaces as can be kept");
+    if (joint.length >= MOST_JOINT) throw new ConvexError("That is as many joint spaces as can be kept");
     return await beginSpace(ctx, user._id, "joint", cleanName(name), rest);
   },
 });
@@ -129,10 +129,10 @@ export const acceptInvite = mutation({
     const members = await memberRows(ctx, space._id);
     // A code only works while the person who made it is still in the space
     if (!members.some((m) => m.userId === invite.createdBy)) throw new Error("Invalid or expired invite code");
-    if (members.some((m) => m.userId === user._id)) throw new Error("You are already in this space");
-    if (members.length >= MOST_MEMBERS) throw new Error("This space is full");
+    if (members.some((m) => m.userId === user._id)) throw new ConvexError("You are already in this space");
+    if (members.length >= MOST_MEMBERS) throw new ConvexError("This space is full");
     if ((await spacesOf(ctx, user._id)).filter((s) => s.space.kind === "joint").length >= MOST_JOINT) {
-      throw new Error("That is as many joint spaces as can be kept");
+      throw new ConvexError("That is as many joint spaces as can be kept");
     }
 
     const now = Date.now();

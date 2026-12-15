@@ -66,6 +66,9 @@ export const acceptInvite = mutation({
       throw new Error("Invalid or expired invite code");
     }
 
+    const target = await ctx.db.get(invite.listId);
+    if (target?.userId === user._id) throw new Error("That is your own list");
+
     // Check if already a partner
     const existing = await ctx.db
       .query("listPartners")
