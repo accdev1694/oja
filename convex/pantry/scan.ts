@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import {
   ACTIVE_PANTRY_CAP,
@@ -55,6 +56,8 @@ export const addBatchFromScan = mutation({
     let restocked = 0;
     let skippedCap = 0;
     const skippedIndexes: number[] = [];
+    // The pantry row each scanned item landed on, so the app can open one to edit
+    const itemIds: Id<"pantryItems">[] = [];
 
     for (let i = 0; i < args.items.length; i++) {
       const item = args.items[i];
@@ -96,6 +99,7 @@ export const addBatchFromScan = mutation({
           updatedAt: now,
         });
         restocked++;
+        itemIds.push(existingItem._id);
         if (wasArchived) activeCount++;
       } else {
         // 150-item hard ceiling is orthogonal to free-tier cap — only call
@@ -106,7 +110,7 @@ export const addBatchFromScan = mutation({
 
         const cleaned = cleanItemForStorage(toGroceryTitleCase(item.name), item.size, item.unit);
         const normCat = normalizeCategory(item.category);
-        await ctx.db.insert("pantryItems", {
+        const newId = await ctx.db.insert("pantryItems", {
           userId: user._id,
           name: cleaned.name,
           category: normCat,
@@ -125,6 +129,7 @@ export const addBatchFromScan = mutation({
           updatedAt: now,
         });
         added++;
+        itemIds.push(newId);
         activeCount++;
       }
 
@@ -146,6 +151,6 @@ export const addBatchFromScan = mutation({
       await updateAddItemsChallenge(ctx, user._id, added);
     }
 
-    return { added, restocked, skippedCap, skippedIndexes, capMax };
+    return { added, restocked, skippedCap, skippedIndexes, capMax, itemIds };
   },
 });

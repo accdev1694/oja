@@ -4,7 +4,7 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { colors } from "@/components/ui/glass";
-import { stockStyles as styles, ESSENTIALS_SECTION_TITLE } from "./stockStyles";
+import { stockStyles as styles } from "./stockStyles";
 
 // =============================================================================
 // ESSENTIALS SECTION HEADER

@@ -34,7 +34,7 @@ interface StockModalsAndOverlaysProps {
   addModalVisible: boolean;
   onCloseAddModal: () => void;
   addToListItem: AddToListItem | null;
-  activeLists: Array<{ _id: Id<"shoppingLists">; name: string; status: string }> | undefined;
+  activeLists: { _id: Id<"shoppingLists">; name: string; status: string }[] | undefined;
   onPickList: (listId: Id<"shoppingLists">) => void;
   onCloseListPicker: () => void;
   showGestureOnboarding: boolean;
