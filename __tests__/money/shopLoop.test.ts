@@ -1,49 +1,11 @@
-import { boughtTotal } from "../../convex/insights/trip";
-import { sanitizeReceiptItems } from "../../convex/lib/receiptItems";
 import { dropOne, syncOne } from "../../convex/money/receipts";
-import { start } from "../../convex/money/setup";
+import { recordShop } from "../../convex/money/shop";
 import { ukDay } from "../../convex/lib/money/period";
-import { planned, recordShop } from "../../convex/money/shop";
-import { listCheck } from "../../convex/money/shopping";
 import { finishTrip } from "../../convex/shoppingLists/trip";
-import { run, world } from "../mocks/moneyWorld";
+import { run } from "../mocks/moneyWorld";
+import { partsOf, settle, shopper, sum } from "./shopHelpers";
 
 jest.mock("../../convex/lib/featureGating", () => ({ requireFeature: jest.fn(async () => ({ allowed: true })) }));
-
-const setup = {
-  cycleStartDay: 1, wholePeriod: true, balancePence: 100000,
-  pockets: [{ templateKey: "groceries", capPence: 30000 }, { templateKey: "household", capPence: 5000 }],
-};
-
-async function shopper() {
-  const w = world();
-  w.as("ann");
-  await run(start, w.ctx, setup);
-  const listId = (await w.ctx.db.insert("shoppingLists", {
-    userId: w.people.ann, name: "Weekly", status: "active", storeName: "Tesco", updatedAt: Date.now(),
-  }));
-  const item = (name: string, category: string, estimatedPrice: number, isChecked: boolean) =>
-    w.ctx.db.insert("listItems", { listId, userId: w.people.ann, name, category, quantity: 1, estimatedPrice, isChecked });
-  await item("Milk", "Dairy & Eggs", 3, true);
-  await item("Washing Up Liquid", "Household & Cleaning", 1, true);
-  await item("Steak", "Meat & Fish", 8, false);
-  // The period starts long ago, so a receipt dated days back is still counted whatever today is
-  await w.ctx.db.patch(w.tables.moneyProfiles[0]._id, { startDay: "2000-01-01" });
-  const pocket = (key: string) => w.tables.pockets.find((p) => p.templateKey === key)!._id;
-  const receipt = (total: number) =>
-    w.ctx.db.insert("receipts", {
-      userId: w.people.ann, listId, storeName: "Tesco", total, items: [], purchaseDate: Date.now(), processingStatus: "completed",
-    });
-  const entries = () => w.tables.moneyEntries ?? [];
-  return { w, listId, pocket, receipt, entries };
-}
-
-/** Runs what finishing a shop handed to the scheduler, as the server would a moment later */
-async function settle(s: Awaited<ReturnType<typeof shopper>>) {
-  const jobs = s.w.queued.splice(0);
-  for (const job of jobs) await run(recordShop, s.w.ctx, job.args);
-  return jobs.length;
-}
 
 describe("finishing a shop without a receipt", () => {
   it("records the till total once, split by what was ticked", async () => {
@@ -84,7 +46,7 @@ describe("finishing a shop without a receipt", () => {
   it("joins the bank's line when it arrived first, instead of adding a second", async () => {
     const s = await shopper();
     await s.w.ctx.db.insert("moneyEntries", {
-      spaceId: s.entries().length ? "" : s.w.tables.moneySpaces[0]._id, addedBy: s.w.people.ann, day: ukDay(), direction: "out",
+      spaceId: s.w.tables.moneySpaces[0]._id, addedBy: s.w.people.ann, day: ukDay(), direction: "out",
       pence: 800, merchant: "TESCO STORES 2041", parts: [], source: "import", externalId: "bank-1", createdAt: 1, updatedAt: 1,
     });
     const done = (await run(finishTrip, s.w.ctx, { id: s.listId, tillPence: 800 })) as { recorded: boolean };
@@ -178,9 +140,6 @@ describe("finishing a shop without a receipt", () => {
     expect(s.entries()).toHaveLength(1);
   });
 });
-
-const sum = (rows: Record<string, unknown>[]) => rows.reduce((n, r) => n + Number(r.pence), 0);
-const partsOf = (entry: Record<string, unknown>) => entry.parts as { pence: number }[];
 
 describe("receipts and typed totals that overlap", () => {
   const noList = (s: Awaited<ReturnType<typeof shopper>>, total: number) =>
@@ -398,55 +357,5 @@ describe("receipts and typed totals that overlap", () => {
     await run(finishTrip, s.w.ctx, { id: s.listId, tillPence: 800 });
     await settle(s);
     expect(s.entries()[0]).toMatchObject({ merchant: "Tesco" });
-  });
-});
-
-describe("planned shops", () => {
-  it("shows what open lists will take from each pocket", async () => {
-    const s = await shopper();
-    const rows = await run(planned, s.w.ctx, { today: ukDay() });
-    expect(rows).toEqual(
-      expect.arrayContaining([
-        { pocketId: s.pocket("groceries"), pence: 1100, lists: 1 },
-        { pocketId: s.pocket("household"), pence: 100, lists: 1 },
-      ])
-    );
-  });
-});
-
-describe("planned shops, continued", () => {
-  it("leaves out lists nobody has touched for a fortnight", async () => {
-    const s = await shopper();
-    await s.w.ctx.db.patch(s.listId, { updatedAt: Date.now() - 20 * 24 * 60 * 60 * 1000 });
-    expect(await run(planned, s.w.ctx, { today: ukDay() })).toEqual([]);
-  });
-
-  it("measures a fortnight from the day it is given", async () => {
-    const s = await shopper();
-    expect(await run(planned, s.w.ctx, { today: ukDay() })).not.toEqual([]);
-    expect(await run(planned, s.w.ctx, { today: "2099-01-01" })).toEqual([]);
-    expect(await run(planned, s.w.ctx, { today: "not a day" })).toEqual([]);
-  });
-
-  it("puts an item in its pocket however its category was spelled", async () => {
-    const s = await shopper();
-    const soap = s.w.tables.listItems.find((i) => i.name === "Washing Up Liquid")!;
-    await s.w.ctx.db.patch(soap._id, { category: "household" });
-    const rows = (await run(planned, s.w.ctx, { today: ukDay() })) as { pocketId: string; pence: number }[];
-    expect(rows).toEqual(expect.arrayContaining([{ pocketId: s.pocket("household"), pence: 100, lists: 1 }]));
-    const check = (await run(listCheck, s.w.ctx, { listId: s.listId, today: ukDay() })) as { pocketId: string; listPence: number }[];
-    expect(check.find((c) => c.pocketId === s.pocket("household"))?.listPence).toBe(100);
-  });
-});
-
-describe("what was really bought", () => {
-  it("counts ticked items only, and says nothing when none were", () => {
-    expect(boughtTotal([{ isChecked: true, estimatedPrice: 2, quantity: 3 }, { isChecked: false, estimatedPrice: 9, quantity: 1 }])).toBe(6);
-    expect(boughtTotal([{ isChecked: false, estimatedPrice: 9, quantity: 1 }])).toBeNull();
-  });
-
-  it("keeps receipt categories to the names pockets match on", () => {
-    const [item] = sanitizeReceiptItems([{ name: "Fairy", totalPrice: 1, category: "household" }]);
-    expect(item.category).toBe("Household & Cleaning");
   });
 });

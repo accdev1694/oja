@@ -30,13 +30,34 @@ async function partsFor(ctx: MutationCtx, spaceId: Id<"moneySpaces">, receipt: D
   return parts.map((p) => ({ pocketId: p.pocketId as Id<"pockets"> | undefined, pence: p.pence }));
 }
 
-/** Receipts of a shop's list that count: finished, shown, and from someone in the space. */
-async function receiptsOfList(ctx: MutationCtx, spaceId: Id<"moneySpaces">, listId: Id<"shoppingLists">, leaving?: Id<"receipts">) {
-  const all = await ctx.db.query("receipts").withIndex("by_list", (q) => q.eq("listId", listId)).collect();
+/**
+ * The receipts a shop counts: those it already counted (even from someone who has
+ * since left), plus new ones of its list from someone in this space. A receipt that
+ * has its own line elsewhere, such as a bank line, is never counted twice.
+ */
+async function receiptsOfList(ctx: MutationCtx, spaceId: Id<"moneySpaces">, shop: Doc<"moneyEntries">, leaving?: Id<"receipts">) {
+  const known = new Set<Id<"receipts">>([...(shop.receiptIds ?? []), ...(shop.receiptId ? [shop.receiptId] : [])]);
+  const byList = shop.listId
+    ? await ctx.db.query("receipts").withIndex("by_list", (q) => q.eq("listId", shop.listId)).collect()
+    : [];
+  const all = [...byList];
+  for (const id of known) {
+    if (byList.some((r) => r._id === id)) continue;
+    const r = await ctx.db.get(id);
+    if (r) all.push(r);
+  }
   const counted: Doc<"receipts">[] = [];
   for (const r of all) {
     if (r._id === leaving || r.isHidden || r.isAdminSeed || r.processingStatus !== "completed") continue;
-    if (await stillIn(ctx, r.userId, spaceId)) counted.push(r);
+    const pence = toPence(r.total);
+    if (!(pence > 0) || pence > MAX_PENCE) continue;
+    const own = await entryFor(ctx, r._id);
+    if (own && own._id !== shop._id) continue;
+    if (!known.has(r._id)) {
+      if (!(await stillIn(ctx, r.userId, spaceId))) continue;
+      if ((await receiptSpaceOf(ctx, r.userId))?._id !== spaceId) continue;
+    }
+    counted.push(r);
   }
   return counted;
 }
@@ -68,6 +89,7 @@ async function applyShop(
       })();
   await ctx.db.patch(shop._id, {
     receiptId: linked?._id,
+    receiptIds: counted.map((r) => r._id),
     parts,
     ...(banked ? {} : { pence: figure, typedPence: typed, source: figure > typed ? ("receipt" as const) : ("manual" as const) }),
     transfer: undefined,
@@ -78,14 +100,19 @@ async function applyShop(
 
 async function settleShop(ctx: MutationCtx, spaceId: Id<"moneySpaces">, shop: Doc<"moneyEntries">, receipt: Doc<"receipts">) {
   // A receipt with a list counts with the list's others; one without counts alone
-  const counted = receipt.listId ? await receiptsOfList(ctx, spaceId, receipt.listId) : [receipt];
+  const counted = receipt.listId || shop.listId ? await receiptsOfList(ctx, spaceId, shop) : [receipt];
   await applyShop(ctx, spaceId, shop, counted.some((r) => r._id === receipt._id) ? counted : [receipt, ...counted], receipt);
 }
 
 async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const receipt = await ctx.db.get(receiptId);
   if (!receipt || receipt.isAdminSeed) return;
-  const existing = await entryFor(ctx, receiptId);
+  let existing = await entryFor(ctx, receiptId);
+  // A receipt moved to another list leaves the shop that counted it
+  if (existing?.listId && receipt.listId && existing.listId !== receipt.listId) {
+    await unlink(ctx, receiptId, existing.listId);
+    existing = await entryFor(ctx, receiptId);
+  }
   // A receipt already counted stays where it is; a new one goes where its owner chose
   const space = existing ? await ctx.db.get(existing.spaceId) : await receiptSpaceOf(ctx, receipt.userId);
   if (!space) return;
@@ -93,8 +120,8 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   if (existing && !(await stillIn(ctx, receipt.userId, space._id))) return;
   const profile = await profileOf(ctx, space._id);
   if (!profile) return;
-  if (receipt.isHidden) return;
-  if (receipt.processingStatus !== "completed") return;
+  // A receipt that is hidden or no longer finished gives its money back
+  if (receipt.isHidden || receipt.processingStatus !== "completed") return unlink(ctx, receiptId, receipt.listId);
 
   const pence = toPence(receipt.total);
   const day = ukDay(receipt.purchaseDate);
@@ -143,7 +170,7 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   }
 
   // What another member typed in is their own spend, however alike it looks
-  const mine = nearby.filter((e) => e.source !== "manual" || e.addedBy === receipt.userId);
+  const mine = nearby.filter((e) => !e.listId && (e.source !== "manual" || e.addedBy === receipt.userId));
   const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, mine);
   if (twin) {
     await ctx.db.patch(twin._id, { receiptId, parts, transfer: undefined, updatedAt: now });
@@ -157,15 +184,20 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   await recloseDay(ctx, space._id, day);
 }
 
-async function unlink(ctx: MutationCtx, receiptId: Id<"receipts">) {
+async function unlink(ctx: MutationCtx, receiptId: Id<"receipts">, listId?: Id<"shoppingLists">) {
   const entry = await entryFor(ctx, receiptId);
-  if (!entry) return;
   // A shop that was typed in or banked stays: it gives back its typed figure, or moves to another of its receipts
-  if (entry.listId) {
-    const counted = await receiptsOfList(ctx, entry.spaceId, entry.listId, receiptId);
-    await applyShop(ctx, entry.spaceId, { ...entry, receiptId: undefined }, counted);
-    return;
+  const rows = entry?.listId
+    ? [entry]
+    : listId
+      ? (await ctx.db.query("moneyEntries").withIndex("by_list", (q) => q.eq("listId", listId)).collect())
+          .filter((e) => (e.receiptIds ?? []).includes(receiptId) || (!entry && e.receiptId === receiptId))
+      : [];
+  for (const row of rows) {
+    const counted = await receiptsOfList(ctx, row.spaceId, row, receiptId);
+    await applyShop(ctx, row.spaceId, { ...row, receiptId: row.receiptId === receiptId ? undefined : row.receiptId }, counted);
   }
+  if (!entry || entry.listId) return;
   const receipt = await ctx.db.get(receiptId);
   const gone = receipt ? !(await stillIn(ctx, receipt.userId, entry.spaceId)) : false;
   // A line the bank or the user also recorded stays; only the receipt leaves it
@@ -189,7 +221,11 @@ const later = async (ctx: MutationCtx, run: () => Promise<unknown>) => {
 export const syncReceiptSpend = (ctx: MutationCtx, receiptId: Id<"receipts">) =>
   later(ctx, () => ctx.scheduler.runAfter(0, internal.money.receipts.syncOne, { receiptId }));
 export const dropReceiptSpend = (ctx: MutationCtx, receiptId: Id<"receipts">) =>
-  later(ctx, () => ctx.scheduler.runAfter(0, internal.money.receipts.dropOne, { receiptId }));
+  later(ctx, async () => {
+    // Read its list now: the receipt may be deleted before the money catches up
+    const listId = (await ctx.db.get(receiptId))?.listId;
+    await ctx.scheduler.runAfter(0, internal.money.receipts.dropOne, { receiptId, listId });
+  });
 
 export const syncOne = internalMutation({
   args: { receiptId: v.id("receipts") },
@@ -197,6 +233,6 @@ export const syncOne = internalMutation({
 });
 
 export const dropOne = internalMutation({
-  args: { receiptId: v.id("receipts") },
-  handler: async (ctx, args) => unlink(ctx, args.receiptId),
+  args: { receiptId: v.id("receipts"), listId: v.optional(v.id("shoppingLists")) },
+  handler: async (ctx, args) => unlink(ctx, args.receiptId, args.listId),
 });

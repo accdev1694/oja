@@ -47,6 +47,10 @@ async function shopTarget(ctx: QueryCtx, userId: Id<"users">, list: Doc<"shoppin
   const merchant = shopMerchant(list, items);
   for (const entry of nearby) {
     if (entry.listId === list._id) return { ok: false as const, skipped: "duplicate" as const };
+    // Another shop's line, or a receipt for another list, is not this shop
+    if (entry.listId) continue;
+    const other = entry.receiptId ? await ctx.db.get(entry.receiptId) : null;
+    if (other?.listId && other.listId !== list._id) continue;
     // A receipt scanned on its own before the shop was finished, for about the same money here
     if (entry.receiptId && entry.addedBy === userId && closeFigures(entry.pence, pence) && daysApart(entry.day, day) <= 1 && samePayee(entry.merchant, merchant)) {
       return { ok: false as const, skipped: "duplicate" as const };
@@ -54,7 +58,7 @@ async function shopTarget(ctx: QueryCtx, userId: Id<"users">, list: Doc<"shoppin
     if (!entry.receiptId) continue;
     // A receipt for this list, or one for the same money today, is this shop
     if (entry.pence === pence && entry.day === day && (!entry.addedBy || entry.addedBy === userId)) return { ok: false as const, skipped: "duplicate" as const };
-    if ((await ctx.db.get(entry.receiptId))?.listId === list._id) return { ok: false as const, skipped: "duplicate" as const };
+    if (other?.listId === list._id) return { ok: false as const, skipped: "duplicate" as const };
   }
   return { ok: true as const, space, day, nearby };
 }
