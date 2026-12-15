@@ -7,7 +7,6 @@ import {
   View,
   Text,
   Platform,
-  ActivityIndicator,
   Pressable,
   Image,
 } from "react-native";
@@ -24,7 +23,9 @@ import {
   GlassInput,
   colors,
   spacing,
+  useGlassAlert,
 } from "@/components/ui/glass";
+import { redeemWhenReady } from "@/lib/invites/redeemWhenReady";
 import { styles } from "./sign-up.styles";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -34,6 +35,11 @@ export default function SignUpScreen() {
   const { startOAuthFlow: startGoogleOAuth } = useOAuth({ strategy: "oauth_google" });
   const { startOAuthFlow: startAppleOAuth } = useOAuth({ strategy: "oauth_apple" });
   const redeemCode = useMutation(api.invites.redeem);
+  const { alert } = useGlassAlert();
+  const tellIfRefused = useCallback(
+    (result: Promise<string | null>) => { void result.then((problem) => { if (problem) alert("That code did not work", problem); }); },
+    [alert]
+  );
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -60,13 +66,7 @@ export default function SignUpScreen() {
         await setActiveSession!({ session: createdSessionId });
         
         // Try to apply referral if present
-        if (referralCode.trim()) {
-          try {
-            await redeemCode({ code: referralCode.trim() });
-          } catch (refErr) {
-            console.warn("Referral application failed after OAuth:", refErr);
-          }
-        }
+        if (referralCode.trim()) tellIfRefused(redeemWhenReady(redeemCode, referralCode.trim()));
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace("/onboarding/welcome");
@@ -79,7 +79,7 @@ export default function SignUpScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [startGoogleOAuth, startAppleOAuth, router, referralCode, redeemCode]);
+  }, [startGoogleOAuth, startAppleOAuth, router, referralCode, redeemCode, tellIfRefused]);
 
   const onSignUpPress = useCallback(async () => {
     if (!isLoaded) return;
@@ -105,7 +105,7 @@ export default function SignUpScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoaded, firstName, emailAddress, password]);
+  }, [isLoaded, signUp, firstName, emailAddress, password]);
 
   const onVerifyPress = useCallback(async () => {
     if (!isLoaded) return;
@@ -122,14 +122,8 @@ export default function SignUpScreen() {
         await setActive({ session: signUpAttempt.createdSessionId });
 
         // Apply referral code if present
-        if (referralCode.trim()) {
-          try {
-            await redeemCode({ code: referralCode.trim() });
-          } catch (refErr) {
-            console.warn("Referral application failed:", refErr);
-            // Don't block signup if referral fails
-          }
-        }
+        // Don't block signup, and don't wait: the account may need a moment before a code can be used
+        if (referralCode.trim()) tellIfRefused(redeemWhenReady(redeemCode, referralCode.trim()));
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace("/onboarding/welcome");
@@ -145,7 +139,7 @@ export default function SignUpScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoaded, code, referralCode, redeemCode]);
+  }, [isLoaded, signUp, setActive, router, code, referralCode, redeemCode, tellIfRefused]);
 
   if (pendingVerification) {
     return (

@@ -73,7 +73,8 @@ export function GlassAlertProvider({ children }: { children: React.ReactNode }) 
       {children}
       <GlassModal
         visible={visible}
-        onClose={() => handlePress()}
+        // Dismissing (tap outside, back button) counts as the cancel button, so a waiting caller is never left hanging
+        onClose={() => handlePress(config.buttons?.find((b) => b.style === "cancel"))}
         statusBarTranslucent
         maxWidth={320}
         contentStyle={styles.card}

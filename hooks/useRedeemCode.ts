@@ -15,11 +15,12 @@ export interface Redeemed {
   spaceId?: Id<"moneySpaces">;
 }
 
-const messageOf = (error: unknown) => {
+export const messageOf = (error: unknown) => {
   const data = error && typeof error === "object" && "data" in error ? (error as { data: unknown }).data : undefined;
   if (typeof data === "string") return data;
-  if (error instanceof Error) return error.message.replace(/^.*Uncaught (Convex)?Error:?\s*/i, "").split("\n")[0] || "Invalid or expired invite code";
-  return "Invalid or expired invite code";
+  const message = error instanceof Error ? error.message : "";
+  // Convex wraps a thrown message in its own preamble, on a later line
+  return message.match(/Uncaught (?:Convex)?Error: ([^\n]+)/)?.[1]?.trim() ?? "Something went wrong. Please try again.";
 };
 
 export function useRedeemCode() {
