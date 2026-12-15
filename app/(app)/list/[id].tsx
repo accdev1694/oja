@@ -56,7 +56,9 @@ export default function ListDetailScreen() {
   const tabBarBottom = 62 + Math.max(insets.bottom, spacing.sm);
   const keyboardVisible = useKeyboardVisibility();
   // Room for the footer (fade, buttons and tab bar) so the last item can scroll clear of it; the footer steps aside while typing
-  const listBottomPadding = keyboardVisible ? spacing["3xl"] : tabBarBottom + spacing["6xl"] + 112;
+  const footerRoom = tabBarBottom + spacing["6xl"] + 112;
+  // While typing the keyboard covers the list's lower part, so keep extra room to scroll rows above it
+  const listBottomPadding = keyboardVisible ? footerRoom + 320 : footerRoom;
   const { alert } = useGlassAlert();
   const { showToast } = useDelightToast();
   const { user } = useCurrentUser();

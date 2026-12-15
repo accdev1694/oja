@@ -106,6 +106,10 @@ export const create = mutation({
   },
 });
 
+// A new size brings its own unit: the old unit would reject 1l after 500ml
+const unitFor = (args: { size?: string; unit?: string }, item: { defaultUnit?: string }) =>
+  args.size !== undefined ? args.unit : (args.unit ?? item.defaultUnit);
+
 export const update = mutation({
   args: {
     id: v.id("pantryItems"),
@@ -132,13 +136,13 @@ export const update = mutation({
     }
 
     if (args.name !== undefined) {
-      const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size ?? item.defaultSize, args.unit ?? item.defaultUnit);
+      const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size ?? item.defaultSize, unitFor(args, item));
       updates.name = cleaned.name;
       if (args.name !== item.name) updates.nameSource = "user";
       if (cleaned.size) { updates.defaultSize = cleaned.size; updates.defaultUnit = cleaned.unit; }
       else if (args.size !== undefined) { updates.defaultSize = undefined; updates.defaultUnit = undefined; }
     } else if (args.size !== undefined || args.unit !== undefined) {
-      const cleaned = cleanItemForStorage(item.name, args.size ?? item.defaultSize, args.unit ?? item.defaultUnit);
+      const cleaned = cleanItemForStorage(item.name, args.size ?? item.defaultSize, unitFor(args, item));
       if (cleaned.size) { updates.defaultSize = cleaned.size; updates.defaultUnit = cleaned.unit; }
       else { updates.defaultSize = undefined; updates.defaultUnit = undefined; }
     }

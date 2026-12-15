@@ -7,7 +7,7 @@ import { Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "convex/react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
+import { haptic } from "@/lib/haptics/safeHaptics";
 
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -56,7 +56,7 @@ export function EditScannedPantryItem() {
         ...(qty > 0 ? { quantity: qty } : {}),
         ...(!isNaN(cost) && cost >= 0 && cost !== item.lastPrice ? { lastPrice: cost } : {}),
       });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      haptic("success");
       close();
     } catch (error) {
       console.error("Failed to update pantry item:", error);
