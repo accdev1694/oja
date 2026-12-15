@@ -5,58 +5,9 @@ import { optionalMoney, receiptSpaceOf, requireMoney } from "../../convex/money/
 import { purgeMoney } from "../../convex/money/purge";
 import { overview } from "../../convex/money/overview";
 import { recordTransactions } from "../../convex/money/record";
+import { Row, run, world } from "../mocks/moneyWorld";
 
 jest.mock("../../convex/lib/featureGating", () => ({ requireFeature: jest.fn(async () => ({ allowed: true })) }));
-
-type Row = Record<string, unknown> & { _id: string };
-type Handler = { _handler: (ctx: unknown, args: object) => Promise<unknown> };
-const run = (fn: unknown, ctx: unknown, args: object = {}) => (fn as Handler)._handler(ctx, args);
-
-/** A small in-memory database that understands the equality and range filters the money code uses. */
-function world() {
-  const tables: Record<string, Row[]> = {};
-  let next = 0;
-  let who = "clerk-ann";
-  const all = () => Object.values(tables).flat();
-  const db = {
-    query: (table: string) => ({
-      withIndex: (_name: string, build?: (q: unknown) => unknown) => {
-        const tests: ((row: Row) => boolean)[] = [];
-        const q = {
-          eq: (f: string, v: unknown) => { tests.push((r) => r[f] === v); return q; },
-          gte: (f: string, v: string) => { tests.push((r) => (r[f] as string) >= v); return q; },
-          lte: (f: string, v: string) => { tests.push((r) => (r[f] as string) <= v); return q; },
-          lt: (f: string, v: string) => { tests.push((r) => (r[f] as string) < v); return q; },
-        };
-        build?.(q);
-        let desc = false;
-        const rows = () => {
-          const found = (tables[table] ?? []).filter((r) => tests.every((t) => t(r)));
-          return desc ? [...found].reverse() : found;
-        };
-        const chain = {
-          order: (o: string) => { desc = o === "desc"; return chain; },
-          collect: async () => rows(),
-          take: async (n: number) => rows().slice(0, n),
-          first: async () => rows()[0] ?? null,
-          unique: async () => rows()[0] ?? null,
-        };
-        return chain;
-      },
-    }),
-    get: async (id: string) => all().find((r) => r._id === id) ?? null,
-    insert: async (table: string, value: object) => { const _id = `${table}:${next++}`; (tables[table] ??= []).push({ ...value, _id, _creationTime: next }); return _id; },
-    patch: async (id: string, value: object) => { Object.assign(all().find((r) => r._id === id) as Row, value); },
-    delete: async (id: string) => { for (const k of Object.keys(tables)) tables[k] = tables[k].filter((r) => r._id !== id); },
-  };
-  const ctx = { db, auth: { getUserIdentity: async () => ({ subject: who, name: who }) } };
-  const people: Record<string, string> = {};
-  for (const name of ["ann", "ben", "cat", "dan", "eve", "fay", "gus"]) {
-    (tables.users ??= []).push({ _id: `users:${name}`, clerkId: `clerk-${name}`, name });
-    people[name] = `users:${name}`;
-  }
-  return { ctx, tables, as: (name: string) => { who = `clerk-${name}`; }, people };
-}
 
 const setup = { cycleStartDay: 1, wholePeriod: true, balancePence: 100000, pockets: [{ templateKey: "groceries", capPence: 30000 }] };
 

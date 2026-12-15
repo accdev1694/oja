@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { PocketCheck } from "@/components/money/PocketCheck";
+import { useToday } from "@/components/money/useToday";
 import {
   View,
   Text,
@@ -66,7 +67,6 @@ export default function ListDetailScreen() {
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showScanNudge, setShowScanNudge] = useState(false);
-  const [tripSummary, setTripSummary] = useState<TripStats | null>(null);
   const [editingItem, setEditingItem] = useState<ListItem | null>(null);
   const [showChat, setShowChat] = useState(false);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
@@ -110,13 +110,9 @@ export default function ListDetailScreen() {
     api.partners.getCommentCounts,
     isShared && itemIds.length > 0 ? { listItemIds: itemIds } : "skip"
   );
-  const { isFinishing, finishTrip } = useTripLogic({
-    listId: id,
-    onTripFinished: (summary: unknown) => {
-      setTripSummary(summary as TripStats);
-      setShowSummaryModal(true);
-    }
-  });
+  const { isFinishing, finishTrip } = useTripLogic({ listId: id });
+  const tripStats = useQuery(api.shoppingLists.getTripStats, showSummaryModal ? { id } : "skip");
+  const groceryWeek = useQuery(api.money.shop.groceryWeek, { today: useToday() });
 
   const addHint = useHint("list_detail_add", "delayed");
   const budgetHint = useHint("list_detail_budget", "manual");
@@ -298,7 +294,8 @@ export default function ListDetailScreen() {
 
       {!selectionActive && !storeDropdownOpen && (
         <ListFooter
-          isFinishing={isFinishing} onFinishTrip={finishTrip} checkedCount={checkedCount}
+          isFinishing={isFinishing} checkedCount={checkedCount}
+          onFinishTrip={list.status === "completed" || list.status === "archived" ? undefined : () => setShowSummaryModal(true)}
           totalCount={items.length} insetsBottom={tabBarBottom} showCheckedItems={showCheckedItems}
           onToggleCheckedItems={() => setShowCheckedItems(prev => !prev)}
         />
@@ -313,16 +310,22 @@ export default function ListDetailScreen() {
         showEditModal={showEditModal} onCloseEditModal={() => setShowEditModal(false)} onSaveListName={handleSaveListName}
         showBudgetModal={showBudgetModal} onCloseBudgetModal={() => setShowBudgetModal(false)} onSaveBudget={handleSaveBudget}
         showSummaryModal={showSummaryModal} onCloseSummaryModal={() => setShowSummaryModal(false)}
-        onFinishSummary={() => {
+        canRecordSpend={!!groceryWeek}
+        onFinishSummary={async (tillPence) => {
           setShowSummaryModal(false);
+          try { await finishTrip(tillPence); } catch { return alert("Could not finish", "Please try again."); }
           if (!list.healthAnalysis && (items?.length ?? 0) >= 5) setShowHealthModal(true);
-          else setShowScanNudge(true);
+          else if (!tillPence) setShowScanNudge(true);
         }}
-        onScanReceipt={() => { setShowSummaryModal(false); router.push(`/(app)/(tabs)/scan?listId=${id}`); }}
+        onScanReceipt={async () => {
+          setShowSummaryModal(false);
+          try { await finishTrip(); } catch { return alert("Could not finish", "Please try again."); }
+          router.push(`/(app)/(tabs)/scan?listId=${id}`);
+        }}
         onContinueShopping={() => setShowSummaryModal(false)}
         onRemoveItem={(itemId) => removeItem({ id: itemId as Id<"listItems"> })}
         onMoveItem={() => alert("Move Item", "Feature coming soon.")}
-        tripSummary={tripSummary}
+        tripSummary={(tripStats as TripStats | null | undefined) ?? null}
         showScanNudge={showScanNudge}
         onScanReceiptNudge={() => { setShowScanNudge(false); router.push(`/(app)/(tabs)/scan?listId=${id}`); }}
         onDismissScanNudge={() => setShowScanNudge(false)}

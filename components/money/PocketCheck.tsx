@@ -30,6 +30,11 @@ export function PocketCheck({ listId }: { listId: Id<"shoppingLists"> }) {
                 ? `This list is ${formatPence(-line.afterPence)} more than is left in ${line.name} (${formatPence(line.leftPence)}).`
                 : `${line.name}: ${formatPence(line.listPence)} of ${formatPence(line.leftPence)} left. ${formatPence(line.afterPence)} to spare.`}
             </Text>
+            {line.trolleyPence > 0 ? (
+              <Text style={styles.small}>
+                In your trolley {formatPence(line.trolleyPence)}, still to get {formatPence(line.listPence - line.trolleyPence)}.
+              </Text>
+            ) : null}
             {over && line.deferred.length ? (
               <Text style={styles.small}>
                 {line.shortPence > 0 ? "Leave for later: " : "To fit, leave for later: "}

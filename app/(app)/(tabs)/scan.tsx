@@ -34,7 +34,7 @@ import { hasViewedHint as hasViewedHintLocal } from "@/lib/storage/hintStorage";
 
 export default function ScanScreen() {
   const router = useRouter();
-  const { returnTo } = useLocalSearchParams<{ listId?: string; returnTo?: string }>();
+  const { listId, returnTo } = useLocalSearchParams<{ listId?: string; returnTo?: string }>();
 
   // Hint targets
   const tabsRef = useRef<View>(null);
@@ -61,7 +61,7 @@ export default function ScanScreen() {
     showOnboardingTip,
     dismissOnboardingTip,
     shoppingLists,
-  } = useScanLogic({ returnTo });
+  } = useScanLogic({ listId, returnTo });
 
   // Trigger tier hint after first successful scan (when allReceipts or scannedProducts changes)
   useEffect(() => {

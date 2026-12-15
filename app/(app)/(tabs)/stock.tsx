@@ -20,6 +20,7 @@ import { StockLoadingSkeleton, StockEmptyPantry } from "@/components/stock/Stock
 import { StockSectionList } from "@/components/stock/StockSectionList";
 import { StockHeaderButtons } from "@/components/stock/StockHeaderButtons";
 import { StockBanners } from "@/components/stock/StockBanners";
+import { RestockCost } from "@/components/stock/RestockCost";
 import { ExpandableSearchHeader } from "@/components/stock/ExpandableSearchHeader";
 import { StockModalsAndOverlays } from "@/components/stock/StockModalsAndOverlays";
 import { useStockScreen } from "@/hooks/useStockScreen";
@@ -199,6 +200,8 @@ export default function PantryScreen() {
             flashMessage={flashMessage}
             onFlashFinish={handleFlashFinish}
           />
+
+          {viewMode === "attention" && items && <RestockCost items={items} />}
 
           <StockSectionList
             sections={sections}

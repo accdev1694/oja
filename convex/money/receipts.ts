@@ -51,7 +51,15 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const now = Date.now();
   const parts = await partsFor(ctx, space._id, receipt, pence);
 
+  const nearby = await entriesBetween(ctx, space._id, addDays(day, -3), addDays(day, 3));
+  // A till total typed when the list was finished: the receipt is the better record
+  const till = receipt.listId ? nearby.find((e) => e.listId === receipt.listId && !e.receiptId && !e.externalId) : undefined;
+
   if (existing) {
+    if (till && till._id !== existing._id) {
+      await ctx.db.delete(till._id);
+      await recloseDay(ctx, space._id, till.day);
+    }
     // The bank's figure and date are the truth of a line it has confirmed
     if (existing.externalId && existing.pence !== pence) return;
     const moved = existing.externalId ? {} : { day, pence, merchant };
@@ -61,7 +69,13 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
     return;
   }
 
-  const nearby = await entriesBetween(ctx, space._id, addDays(day, -3), addDays(day, 3));
+  if (till) {
+    await ctx.db.patch(till._id, { receiptId, day, pence, merchant, parts, updatedAt: now });
+    await recloseDay(ctx, space._id, till.day);
+    if (day !== till.day) await recloseDay(ctx, space._id, day);
+    return;
+  }
+
   // What another member typed in is their own spend, however alike it looks
   const mine = nearby.filter((e) => e.source !== "manual" || e.addedBy === receipt.userId);
   const twin = findTwin({ day, direction: "out", pence, merchant, source: "receipt" }, mine);

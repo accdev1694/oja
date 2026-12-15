@@ -11,6 +11,8 @@ interface SavingsJarCardProps {
     averageSaved: number;
     nextMilestone: number;
     milestoneProgress: number;
+    /** True when the figure is the Pockets savings pot */
+    fromPockets?: boolean;
   };
 }
 
@@ -23,14 +25,16 @@ export const SavingsJarCard = ({ savingsJar }: SavingsJarCardProps) => {
           size={22}
           color={colors.accent.success}
         />
-        <Text style={styles.sectionTitle}>Savings Jar</Text>
+        <Text style={styles.sectionTitle}>{savingsJar.fromPockets ? "Savings pot" : "Savings Jar"}</Text>
       </View>
 
       <View style={styles.savingsContent}>
         <Text style={styles.savingsBigNumber}>
           £{savingsJar.totalSaved.toFixed(2)}
         </Text>
-        {savingsJar.totalSaved === 0 ? (
+        {savingsJar.fromPockets ? (
+          <Text style={styles.savingsSubtext}>What you kept under your pocket caps, the same figure as in Pockets.</Text>
+        ) : savingsJar.totalSaved === 0 ? (
           <Text style={styles.savingsSubtext}>
             Your first savings are just one trip away. Create a list with a budget and we&apos;ll track the difference.
           </Text>

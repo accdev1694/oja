@@ -1,5 +1,7 @@
 /** Instructions for reading a UK grocery receipt photo. */
 
+import { AI_CATEGORY_PROMPT } from "../lib/categoryNormalizer";
+
 export const receiptPrompt = `You are a receipt parser for a UK grocery shopping app. Analyse this receipt image and honestly assess what you can and cannot read.
 
 FIRST: Assess image quality STRICTLY. Score "imageQuality" from 0-100:
@@ -22,6 +24,7 @@ Otherwise, extract:
    - Item name: The product as printed, MAX 45 CHARACTERS, keeping everything that tells one product from another because it changes the price: brand (e.g. "Dove", "Colgate"), range, variant, flavour, scent and type (e.g. "Dove Body Wash Velvet Glow", "Colgate Triple Action Toothpaste", "Sea Salt Crackers"). If the printed line is cut off, complete the word. Put any printed size first (e.g. "450ml Sandwich Box"). Never use just a brand name: say what the product IS. Drop only supermarket own-label names (Tesco, Asda, Merevale, Hearty Food Co, etc.), product codes and till markers.
    - Size: The size/weight value separately (e.g., "2L", "500g", "6 pack"). null if no size is printed.
    - Unit: Unit of measurement (e.g., "L", "g", "pack", "pint"). null if size is null.
+   - Category: what kind of product it is, exactly one of: ${AI_CATEGORY_PROMPT}
    - Quantity: Number of units purchased (default to 1). Handle "2 x £2.19" as quantity: 2.
    - Unit price (price per single unit, i.e. what one item cost). Never a printed rate such as "£2.40/kg" or "£1.20 per litre": for weighed or loose items use the amount charged for the line
    - Total price for that line item
@@ -50,6 +53,7 @@ Return ONLY valid JSON in this exact format:
       "name": "Semi-Skimmed Milk",
       "size": "2pt",
       "unit": "pint",
+      "category": "Dairy & Eggs",
       "quantity": 1,
       "unitPrice": 1.15,
       "totalPrice": 1.15,

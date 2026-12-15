@@ -7,6 +7,7 @@ import { cleanItemForStorage } from "../lib/itemNameParser";
 import { toGroceryTitleCase } from "../lib/titleCase";
 import { recalculateListTotal } from "../listItems/helpers";
 import { requireCurrentUser } from "../lib/auth";
+import { syncReceiptSpend } from "../money/receipts";
 
 export const linkToList = mutation({
   args: {
@@ -27,6 +28,7 @@ export const linkToList = mutation({
     if (!user || receipt.userId !== user._id || list.userId !== user._id) throw new Error("Unauthorized");
 
     await ctx.db.patch(args.receiptId, { listId: args.listId });
+    await syncReceiptSpend(ctx, args.receiptId);
 
     const updatedReceiptIds = pushReceiptId(list, args.receiptId);
     await ctx.db.patch(args.listId, {

@@ -1,6 +1,7 @@
 import { api } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
 import type { StoreInfo } from "./types";
+import { ukDay } from "../money/period";
 import type { Id, Doc } from "../../_generated/dataModel";
 
 /** Enriched shopping list returned by getActive (includes computed fields) */
@@ -105,6 +106,26 @@ export async function executeReadTool(
 
     case "get_monthly_trends": {
       return await ctx.runQuery(api.insights.getMonthlyTrends, {});
+    }
+
+    case "get_pocket_status": {
+      const money = await ctx.runQuery(api.money.overview.overview, { today: ukDay() });
+      if (!money.ready) return { error: "Pockets are not set up yet. Open the Pockets tab to start." };
+      const wanted = ((args.pocketName as string | undefined) ?? "").toLowerCase().trim();
+      const pounds = (pence: number) => pence / 100;
+      const pockets = money.pockets
+        .filter((p) => !p.archived && (!wanted || p.name.toLowerCase().includes(wanted)))
+        .map((p) => ({
+          name: p.name,
+          spent: pounds(p.spentPence),
+          ...(p.uncapped ? {} : { left: pounds(p.leftPence), leftThisWeek: p.week ? pounds(p.week.leftPence) : undefined }),
+        }));
+      return {
+        space: money.space.name,
+        daysLeft: money.daysLeft,
+        safeToSpendToday: money.safeTodayPence === undefined ? undefined : pounds(money.safeTodayPence),
+        pockets,
+      };
     }
 
     case "get_budget_status": {

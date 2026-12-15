@@ -1,5 +1,6 @@
 import { query } from "../_generated/server";
 import { optionalUser } from "./helpers";
+import { boughtTotal } from "./trip";
 
 export const getPersonalBests = query({
   args: {},
@@ -32,10 +33,9 @@ export const getPersonalBests = query({
     for (const list of completed) {
       const items = allListItems.filter(item => item.listId === list._id);
 
-      const spent = items.reduce(
-        (sum, item) => sum + (item.actualPrice || item.estimatedPrice || 0) * item.quantity,
-        0
-      );
+      const bought = boughtTotal(items);
+      if (bought === null) continue;
+      const spent = bought;
 
       if (list.budget) {
         const saved = list.budget - spent;

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/glass";
 
 import type { Id } from "@/convex/_generated/dataModel";
+import { WherePaid } from "./WherePaid";
 
 interface StoreSegment {
   storeName: string;
@@ -94,6 +95,8 @@ export function ReceiptSavedView({
             )}
           </View>
         </GlassCard>
+
+        <WherePaid receiptId={receiptId} />
 
         <GlassCard variant="standard" style={styles.section}>
           <View style={styles.summaryRow}>

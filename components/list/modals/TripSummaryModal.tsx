@@ -1,16 +1,16 @@
 /**
- * TripSummaryModal - Full-screen overlay shown when the user completes a shopping trip.
+ * TripSummaryModal - Confirms the end of a shopping trip. Nothing is finished until
+ * the user chooses to.
  *
  * Displays trip statistics (items checked, duration, budget usage), savings vs
  * estimates, unchecked item management, and actions to scan receipt or finish.
  */
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   Modal,
-  ScrollView,
   Pressable,
   StyleSheet,
   SafeAreaView,
@@ -26,13 +26,19 @@ import {
 } from "@/components/ui/glass";
 import { haptic } from "@/lib/haptics/safeHaptics";
 import { useTripSummary, type TripStats } from "@/hooks/useTripSummary";
+import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
+import { parsePence } from "@/convex/lib/money/pence";
+import { TillTotal } from "./TillTotal";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export interface TripSummaryModalProps {
   visible: boolean;
   onClose: () => void;
-  onFinish: () => void;
+  /** Pence paid, when the user typed a till total */
+  onFinish: (tillPence?: number) => void;
+  /** False when the user has no pockets to record into */
+  canRecord: boolean;
   onScanReceipt: () => void;
   onContinueShopping: () => void;
   onRemoveItem: (itemId: string) => void;
@@ -61,12 +67,24 @@ export function TripSummaryModal({
   onRemoveItem,
   onMoveItem,
   stats,
+  canRecord,
 }: TripSummaryModalProps) {
   const display = useTripSummary(stats);
 
+  const [till, setTill] = useState("");
+  const [tillWrong, setTillWrong] = useState(false);
+  useEffect(() => {
+    if (!visible) { setTill(""); setTillWrong(false); }
+  }, [visible]);
+
   function handleFinish() {
+    const pence = till.trim() ? parsePence(till) : undefined;
+    if (till.trim() && (pence === undefined || pence <= 0)) {
+      setTillWrong(true);
+      return;
+    }
     haptic("success");
-    onFinish();
+    onFinish(pence);
   }
 
   if (!stats || !display) return null;
@@ -87,7 +105,8 @@ export function TripSummaryModal({
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.container}>
           {/* Scrollable content */}
-          <ScrollView
+          <SafeKeyboardAwareScrollView
+            bottomOffset={24}
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
@@ -101,7 +120,7 @@ export function TripSummaryModal({
                   color={colors.accent.primary}
                 />
               </View>
-              <Text style={styles.headerTitle}>Trip Complete!</Text>
+              <Text style={styles.headerTitle}>Finish this shop?</Text>
               {stats.storeName ? (
                 <Text style={styles.headerSubtitle}>{stats.storeName}</Text>
               ) : null}
@@ -280,6 +299,14 @@ export function TripSummaryModal({
               </View>
             )}
 
+            {stats.checkedCount === 0 ? (
+              <Text style={styles.uncheckedHeader}>Nothing is ticked yet.</Text>
+            ) : null}
+            {canRecord ? (
+              <TillTotal value={till} onChange={(text) => { setTill(text); setTillWrong(false); }} suggested={stats.actualSpent} />
+            ) : null}
+            {tillWrong ? <Text style={styles.budgetOverText}>Use a figure such as 12.50.</Text> : null}
+
             {/* ── Pantry Note ─────────────────────────────────────── */}
             <View style={styles.pantryNote}>
               <MaterialCommunityIcons
@@ -291,7 +318,7 @@ export function TripSummaryModal({
                 Checked items will be restocked to your pantry
               </Text>
             </View>
-          </ScrollView>
+          </SafeKeyboardAwareScrollView>
 
           {/* ── Sticky Action Buttons ─────────────────────────────── */}
           <View style={styles.actionsContainer}>

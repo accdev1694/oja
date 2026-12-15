@@ -7,7 +7,7 @@ import {
   Pressable,
   ActivityIndicator,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -28,7 +28,13 @@ import {
 } from "@/components/ui/glass";
 import { useDelightToast } from "@/hooks/useDelightToast";
 
-export default function TripSummaryScreen() {
+export default function TripSummaryRoute() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  // Opened without a list there is nothing to summarise
+  return id ? <TripSummaryScreen /> : <Redirect href="/(app)/(tabs)" />;
+}
+
+function TripSummaryScreen() {
   const params = useLocalSearchParams();
   const listId = params.id as string as Id<"shoppingLists">;
   const router = useRouter();

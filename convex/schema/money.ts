@@ -100,6 +100,8 @@ export const moneyTables = {
     /** The bank's or statement's identity for this line */
     externalId: v.optional(v.string()),
     receiptId: v.optional(v.id("receipts")),
+    /** The shopping list this paid for, so its receipt is not counted again */
+    listId: v.optional(v.id("shoppingLists")),
     /** Who added it. Absent for bank lines, or when that person has gone */
     addedBy: v.optional(v.id("users")),
     createdAt: v.number(),
