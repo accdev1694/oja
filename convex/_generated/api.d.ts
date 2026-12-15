@@ -70,6 +70,7 @@ import type * as insights_storeAchievements from "../insights/storeAchievements.
 import type * as insights_streaks from "../insights/streaks.js";
 import type * as insights_trip from "../insights/trip.js";
 import type * as insights_weeklyDigest from "../insights/weeklyDigest.js";
+import type * as invites from "../invites.js";
 import type * as itemMatching from "../itemMatching.js";
 import type * as itemMatching_mutations from "../itemMatching/mutations.js";
 import type * as itemMatching_process from "../itemMatching/process.js";
@@ -374,6 +375,7 @@ declare const fullApi: ApiFromModules<{
   "insights/streaks": typeof insights_streaks;
   "insights/trip": typeof insights_trip;
   "insights/weeklyDigest": typeof insights_weeklyDigest;
+  invites: typeof invites;
   itemMatching: typeof itemMatching;
   "itemMatching/mutations": typeof itemMatching_mutations;
   "itemMatching/process": typeof itemMatching_process;

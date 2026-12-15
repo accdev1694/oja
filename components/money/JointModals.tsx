@@ -7,35 +7,29 @@ import { useMutation, useQuery } from "convex/react";
 import { GlassButton, GlassModal, colors, spacing, typography, useGlassAlert } from "@/components/ui/glass";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useRedeemCode } from "@/hooks/useRedeemCode";
 import { setMoneySpace } from "./space";
 import { errorText, Field, TextButton } from "./ui";
 
 export function JoinModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const accept = useMutation(api.money.spaces.acceptInvite);
+  const { redeemCode, busy } = useRedeemCode();
   const { alert } = useGlassAlert();
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
 
   async function join() {
-    if (!code.trim()) return alert("Enter a code", "Ask the person who started the joint space for their code.");
-    setBusy(true);
-    try {
-      const { spaceId } = await accept({ code });
-      setMoneySpace(spaceId);
-      setCode("");
-      onClose();
-    } catch (error) {
-      alert("Could not join", errorText(error));
-    } finally {
-      setBusy(false);
-    }
+    const done = await redeemCode(code);
+    if (!done) return;
+    if (done.kind === "space" && done.spaceId) setMoneySpace(done.spaceId);
+    else alert("Done", done.kind === "list" ? "You joined a shared list. Find it in Lists." : "Code applied.");
+    setCode("");
+    onClose();
   }
 
   return (
     <GlassModal visible={visible} onClose={onClose} maxWidth={380} avoidKeyboard>
-      <Text style={styles.title}>Join a joint space</Text>
-      <Field label="Invite code" value={code} onChangeText={(t) => setCode(t.toUpperCase())} autoCapitalize="characters" maxLength={6} placeholder="e.g. K7MQ2X" />
-      <Text style={styles.hint}>You will see and add to the joint pockets only. Your own pockets stay private.</Text>
+      <Text style={styles.title}>Join with a code</Text>
+      <Field label="Invite code" value={code} onChangeText={(t) => setCode(t.toUpperCase())} autoCapitalize="characters" maxLength={8} placeholder="e.g. K7MQ2X" />
+      <Text style={styles.hint}>A joint money code adds you to the shared pockets only. Your own pockets stay private.</Text>
       <View style={styles.actions}>
         <GlassButton variant="secondary" onPress={onClose} style={styles.flex}>Cancel</GlassButton>
         <GlassButton variant="primary" onPress={join} loading={busy} disabled={busy} style={styles.flex}>Join</GlassButton>

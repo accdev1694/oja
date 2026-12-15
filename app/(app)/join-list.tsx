@@ -1,9 +1,7 @@
 import { View, Text, StyleSheet, TextInput } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { useRedeemCode } from "@/hooks/useRedeemCode";
 import { useState } from "react";
-import { safeHaptics } from "@/lib/haptics/safeHaptics";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
 import {
@@ -20,38 +18,20 @@ import {
 export default function JoinListScreen() {
   const router = useRouter();
   const { alert } = useGlassAlert();
-  const acceptInvite = useMutation(api.partners.acceptInvite);
+  const { redeemCode, busy } = useRedeemCode();
   const [code, setCode] = useState("");
-  const [loading, setLoading] = useState(false);
 
   async function handleJoin() {
-    if (!code.trim()) {
-      alert("Error", "Please enter an invite code");
-      return;
-    }
-
-    setLoading(true);
-    safeHaptics.medium();
-
-    try {
-      const result = await acceptInvite({ code: code.trim().toUpperCase() });
-      safeHaptics.success();
-
+    const done = await redeemCode(code);
+    if (!done) return;
+    if (done.kind === "list" && done.listId) {
       alert("Joined!", "You've successfully joined the shared list.", [
-        { text: "View List", onPress: () => router.push(`/list/${result.listId}`) },
+        { text: "View List", onPress: () => router.push(`/list/${done.listId}`) },
       ]);
-    } catch (error) {
-      safeHaptics.error();
-      let errorMessage = "Invalid or expired invite code";
-      if (error && typeof error === "object" && "message" in error) {
-        const msg = error.message;
-        if (typeof msg === "string") {
-          errorMessage = msg;
-        }
-      }
-      alert("Error", errorMessage);
-    } finally {
-      setLoading(false);
+    } else if (done.kind === "space") {
+      alert("Joined!", "You are in the joint money. Find it in Pockets.");
+    } else {
+      alert("Done", "Code applied.");
     }
   }
 
@@ -80,7 +60,7 @@ export default function JoinListScreen() {
             onChangeText={(t) => setCode(t.toUpperCase())}
             placeholder="ABC123"
             placeholderTextColor={colors.text.tertiary}
-            maxLength={6}
+            maxLength={8}
             autoCapitalize="characters"
             autoFocus
           />
@@ -91,8 +71,8 @@ export default function JoinListScreen() {
           size="lg"
           icon="check"
           onPress={handleJoin}
-          loading={loading}
-          disabled={loading || code.length < 6}
+          loading={busy}
+          disabled={busy || code.length < 6}
           style={styles.joinButton}
         >
           Accept Invite

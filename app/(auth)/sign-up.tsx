@@ -33,7 +33,7 @@ export default function SignUpScreen() {
   const { signUp, setActive, isLoaded } = useSignUp();
   const { startOAuthFlow: startGoogleOAuth } = useOAuth({ strategy: "oauth_google" });
   const { startOAuthFlow: startAppleOAuth } = useOAuth({ strategy: "oauth_apple" });
-  const applyReferralCode = useMutation(api.referrals.applyReferralCode);
+  const redeemCode = useMutation(api.invites.redeem);
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -62,7 +62,7 @@ export default function SignUpScreen() {
         // Try to apply referral if present
         if (referralCode.trim()) {
           try {
-            await applyReferralCode({ code: referralCode.trim() });
+            await redeemCode({ code: referralCode.trim() });
           } catch (refErr) {
             console.warn("Referral application failed after OAuth:", refErr);
           }
@@ -79,7 +79,7 @@ export default function SignUpScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [startGoogleOAuth, startAppleOAuth, router, referralCode, applyReferralCode]);
+  }, [startGoogleOAuth, startAppleOAuth, router, referralCode, redeemCode]);
 
   const onSignUpPress = useCallback(async () => {
     if (!isLoaded) return;
@@ -124,7 +124,7 @@ export default function SignUpScreen() {
         // Apply referral code if present
         if (referralCode.trim()) {
           try {
-            await applyReferralCode({ code: referralCode.trim() });
+            await redeemCode({ code: referralCode.trim() });
           } catch (refErr) {
             console.warn("Referral application failed:", refErr);
             // Don't block signup if referral fails
@@ -145,7 +145,7 @@ export default function SignUpScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoaded, code, referralCode, applyReferralCode]);
+  }, [isLoaded, code, referralCode, redeemCode]);
 
   if (pendingVerification) {
     return (
@@ -245,7 +245,7 @@ export default function SignUpScreen() {
           <View style={{ height: spacing.sm }} />
 
           <GlassInput
-            placeholder="Referral Code (Optional)"
+            placeholder="Got a code? (Optional)"
             value={referralCode}
             onChangeText={setReferralCode}
             autoCapitalize="characters"
