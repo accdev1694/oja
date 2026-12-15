@@ -169,14 +169,14 @@ Never add providers outside ClerkProvider that import native modules. `InitialLa
 9. **No `any` type — EVER** — `any` is banned by ESLint (`error`). Always use the actual expected type: `Id<"shoppingLists">`, `Doc<"tableName">`, `unknown`, concrete types. For component props, use inline object types `}: { prop: Type }`. For callbacks, type every parameter. Use `unknown` + type narrowing instead of `any` when the type is truly dynamic. Import `Id` and `Doc` from `@/convex/_generated/dataModel` for Convex types.
 10. **Max 400 lines per file** — extract into separate files if approaching limit
 11. **Parallel sub-agents** — deploy multiple in parallel where possible
-12. **Never fix without approval** — present analysis and proposed solution first
+12. **Bugs and audit findings: fix them, do not ask.** For a new feature, a behaviour change or a data change, present the plan first. Ask real decisions with the question tool, one at a time, recommendation first
 13. **MANDATORY `cleanItemForStorage()`** — every item creation/update. Size without unit = rejected.
 14. **Convex cross-function calls:** `import { api } from "./_generated/api"` then `ctx.runQuery(api.module.fn, args)`
 15. **Post-refactor validation:** run `npx expo start` + `npm run typecheck` before marking complete. Check JSX tag matching.
 16. **Modular backend:** new functions go in subdirectory files, not barrel files. New tables go in correct `convex/schema/*.ts` domain file.
 17. **Read feature-specific notes before validation** — Before running `/validate-feature`, read the FULL checklist row for that feature in `FEATURE-VALIDATION-CHECKLIST.md`. If there's a REMINDER, custom instruction, or Plan Mode requirement in the Notes column, follow it BEFORE the standard validation workflow. Explicit instructions override default workflow patterns.
 18. **MANDATORY audit after fixes** — After applying fixes (Phase 4 of validate-feature), ALWAYS spawn a fresh `codebase-bug-scrutinizer` agent to independently verify the fixes before committing. The audit agent must have fresh context (no `resume` parameter) and explicitly list all modified files. Fix any issues found by the audit before proceeding to commit. Never skip this step.
-19. **Fix ALL audit findings** — Every issue found by the audit agent MUST be resolved and fixed properly, whether pre-existing, minor, or major. No issue is too small to skip. Do not dismiss findings as "pre-existing" or "harmless" — if the audit flagged it, fix it in the same commit.
+19. **Fix ALL audit findings** — Every issue found by the audit agent MUST be resolved and fixed properly, whether pre-existing, minor, or major. No issue is too small to skip. Do not dismiss findings as "pre-existing" or "harmless" — if the audit flagged it, fix it in the same commit. Never finish with a "not fixed" or "remaining" list: fix it, ask the owner, or say what blocks it.
 
 ## Keyboard Pattern
 
