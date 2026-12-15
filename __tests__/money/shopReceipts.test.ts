@@ -138,4 +138,21 @@ describe("a shop's receipts, counted exactly once", () => {
     await sync(s, await onList(s, 8.45));
     expect(sum(s.entries())).toBe(845);
   });
+
+  it("lets a shop go of a second receipt that is moved to another list", async () => {
+    const s = await shopper();
+    const other = await s.w.ctx.db.insert("shoppingLists", { userId: s.w.people.ann, name: "Other", status: "active", storeName: "Tesco", updatedAt: Date.now() });
+    await typed(s, 1000);
+    await run(finishTrip, s.w.ctx, { id: other, tillPence: 500 });
+    await settle(s);
+    const a = await onList(s, 30);
+    const b = await onList(s, 20);
+    await sync(s, a);
+    await sync(s, b);
+    expect(sum(s.entries())).toBe(5000 + 500);
+    await s.w.ctx.db.patch(b, { listId: other });
+    await run(dropOne, s.w.ctx, { receiptId: b, listId: s.listId, movedOn: true });
+    await sync(s, b);
+    expect(sum(s.entries())).toBe(3000 + 2000);
+  });
 });
