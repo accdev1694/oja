@@ -6,7 +6,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { choosePocket } from "../lib/money/categorize";
-import { findTwin, looksLikeOwnTransfer } from "../lib/money/ledger";
+import { closeFigures, daysApart, findTwin, looksLikeOwnTransfer, samePayee } from "../lib/money/ledger";
+import { apportion } from "../lib/money/pence";
 import { addDays } from "../lib/money/period";
 import type { Transaction } from "../lib/money/statement";
 import { recloseDays } from "./close";
@@ -60,6 +61,20 @@ export async function recordTransactions(
     if (twin) {
       await ctx.db.patch(twin._id, { externalId: t.externalId, updatedAt: Date.now() });
       twin.externalId = t.externalId;
+      result.matched++;
+      continue;
+    }
+    // A shop typed in at the till is this payment when the bank's figure is a little different
+    const typedShop = t.direction === "out" ? nearby.find((e) =>
+      e.listId && !e.externalId && e.direction === "out" && !!addedBy && e.addedBy === addedBy
+      && closeFigures(e.pence, t.pence) && daysApart(e.day, t.day) <= 1 && samePayee(e.merchant, t.merchant)) : undefined;
+    if (typedShop) {
+      const shares = apportion(t.pence, typedShop.parts.map((p) => p.pence));
+      const parts = typedShop.parts.map((p, i) => ({ pocketId: p.pocketId, pence: shares[i] })).filter((p) => p.pence > 0);
+      const next = { externalId: t.externalId, pence: t.pence, parts: parts.length ? parts : [{ pocketId: undefined, pence: t.pence }], transfer: undefined, updatedAt: Date.now() };
+      await ctx.db.patch(typedShop._id, next);
+      Object.assign(typedShop, next);
+      touched.add(typedShop.day);
       result.matched++;
       continue;
     }

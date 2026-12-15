@@ -169,6 +169,19 @@ export const readFunctionDeclarations: FunctionDeclaration[] = [
   },
 
   {
+    name: "get_pocket_status",
+    description:
+      "What is left in the user's spending pockets for this period and this week, and what is safe to spend today. " +
+      "Use for 'how much is left for groceries?' or 'how much can I spend today?'. This is money, not a list budget.",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        pocketName: { type: SchemaType.STRING, description: "Optional pocket, e.g. Groceries. Omit for all." },
+      },
+    },
+  },
+
+  {
     name: "get_budget_status",
     description:
       "Get budget status for a shopping list: spent amount, remaining amount, and percentage used. " +

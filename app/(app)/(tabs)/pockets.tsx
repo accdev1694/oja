@@ -10,6 +10,7 @@ import { EntryModal } from "@/components/money/EntryModal";
 import { CoverModal, MoneySettingsModal, NEW_POCKET, PocketEditModal } from "@/components/money/PocketModals";
 import type { Editable } from "@/components/money/PocketModals";
 import { Insights } from "@/components/money/Insights";
+import { Planned } from "@/components/money/Planned";
 import { Setup } from "@/components/money/Setup";
 import { SpaceBar } from "@/components/money/SpaceBar";
 import { useMoneySpace } from "@/components/money/space";
@@ -25,6 +26,7 @@ export default function PocketsScreen() {
   const spaceId = useMoneySpace();
   const overview = useQuery(api.money.overview.overview, { today, spaceId });
   const recent = useQuery(api.money.overview.activity, { today, spaceId });
+  const planned = useQuery(api.money.shop.planned, { spaceId, today });
   const [ownSetup, setOwnSetup] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Editable | null>(null);
@@ -141,6 +143,7 @@ export default function PocketsScreen() {
                 </Text>
               ) : null}
               {!p.uncapped && p.runsOutOn ? <Text style={styles.muted}>At this pace it runs out on {shortDay(p.runsOutOn)}.</Text> : null}
+              <Planned plans={planned} pocketId={p.pocketId} leftPence={p.uncapped ? undefined : p.leftPence} />
             </GlassCard>
           </Pressable>
         ))}

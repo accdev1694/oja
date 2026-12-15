@@ -1,47 +1,37 @@
 import { useState, useCallback } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { haptic } from "@/lib/haptics/safeHaptics";
 import type { Id } from "@/convex/_generated/dataModel";
 
-interface UseTripLogicProps {
-  listId: Id<"shoppingLists">;
-  onTripFinished?: (stats: unknown) => void;
-}
-
-export function useTripLogic({ listId, onTripFinished }: UseTripLogicProps) {
+export function useTripLogic({ listId }: { listId: Id<"shoppingLists"> }) {
   const finishTripMutation = useMutation(api.shoppingLists.finishTrip);
   const restockFromCheckedItemsMutation = useMutation(api.pantryItems.restockFromCheckedItems);
-
-  const list = useQuery(api.shoppingLists.getById, { id: listId });
-
   const [isFinishing, setIsFinishing] = useState(false);
 
-  const finishTrip = useCallback(async () => {
-    if (!list) return;
+  /** Ends the shop: only ever called once the user has confirmed. */
+  const finishTrip = useCallback(
+    async (tillPence?: number) => {
+      try {
+        setIsFinishing(true);
+        haptic("success");
+        const result = await finishTripMutation({ id: listId, tillPence });
+        // Only the first finish restocks, and only the owner's pantry can be restocked: a
+        // partner finishing, or a second device finishing again, must not fail or count twice
+        if (!result.alreadyFinished) {
+          try {
+            await restockFromCheckedItemsMutation({ listId });
+          } catch (error) {
+            console.warn("Pantry was not restocked after the shop:", error);
+          }
+        }
+        return result;
+      } finally {
+        setIsFinishing(false);
+      }
+    },
+    [listId, finishTripMutation, restockFromCheckedItemsMutation]
+  );
 
-    try {
-      setIsFinishing(true);
-      haptic("success");
-
-      const stats = await finishTripMutation({
-        id: listId,
-      });
-
-      await restockFromCheckedItemsMutation({ listId });
-
-      onTripFinished?.(stats);
-      return stats;
-    } catch (error) {
-      console.error("Failed to finish trip:", error);
-      throw error;
-    } finally {
-      setIsFinishing(false);
-    }
-  }, [list, listId, finishTripMutation, restockFromCheckedItemsMutation, onTripFinished]);
-
-  return {
-    isFinishing,
-    finishTrip,
-  };
+  return { isFinishing, finishTrip };
 }

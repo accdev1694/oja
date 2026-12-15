@@ -18,6 +18,7 @@ import { ReceiptWarnings } from "@/components/receipt/ReceiptWarnings";
 import { ReceiptItemsList } from "@/components/receipt/ReceiptItemsList";
 import { ReceiptSavedView } from "@/components/receipt/ReceiptSavedView";
 import { ReceiptDetailsCard } from "@/components/receipt/ReceiptDetailsCard";
+import { WherePaid } from "@/components/receipt/WherePaid";
 import { receiptTotals } from "@/convex/lib/receiptTotals";
 import { editItemName, editItemPrice } from "@/lib/receipts/editItem";
 import { formatItemDisplay } from "@/convex/lib/itemNameParser";
@@ -188,6 +189,8 @@ export default function ConfirmReceiptScreen() {
           {discount > 0 && <View style={s.totalRow}><Text style={s.totalLabel}>Discounts:</Text><Text style={s.totalValue}>-{"\u00A3"}{discount.toFixed(2)}</Text></View>}
           <View style={[s.totalRow, s.grandTotal]}><Text style={s.grandTotalLabel}>Total:</Text><Text style={s.grandTotalValue}>{"\u00A3"}{total.toFixed(2)}</Text></View>
         </GlassCard>
+
+        {receipt.processingStatus === "completed" ? <WherePaid receiptId={receiptId} /> : null}
 
         <ReceiptDetailsCard details={receipt.details} />
 

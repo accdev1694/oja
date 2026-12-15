@@ -14,6 +14,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { formatPence } from "@/convex/lib/money/pence";
 import { useMoneySpace } from "@/components/money/space";
 import { useToday } from "@/components/money/useToday";
+import { Planned } from "@/components/money/Planned";
 
 export default function PocketDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,6 +24,7 @@ export default function PocketDetail() {
   const detail = useQuery(api.money.overview.pocket, { today, spaceId, pocketId });
   const overview = useQuery(api.money.overview.overview, { today, spaceId });
   const rows = useQuery(api.money.overview.activity, { today, spaceId, pocketId });
+  const planned = useQuery(api.money.shop.planned, { spaceId, today });
   const archive = useMutation(api.money.setup.archivePocket);
   const { alert } = useGlassAlert();
   const [adding, setAdding] = useState(false);
@@ -82,6 +84,7 @@ export default function PocketDetail() {
                   {card.week.leftPence < 0 ? `, ${formatPence(-card.week.leftPence)} over` : `, ${formatPence(card.week.leftPence)} left`}
                 </Text>
               ) : null}
+              <Planned plans={planned} pocketId={pocketId} leftPence={card.uncapped ? undefined : card.leftPence} />
               {card.perDayPence !== undefined ? <Text style={styles.muted}>{formatPence(card.perDayPence)} a day for {card.daysLeft} more days</Text> : null}
               {card.runsOutOn ? <Text style={styles.muted}>At this pace it runs out on {shortDay(card.runsOutOn)}.</Text> : null}
             </>

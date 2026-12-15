@@ -11,7 +11,7 @@ import { useGlassAlert } from "@/components/ui/glass";
 const ONBOARDING_KEY = "oja:scan_onboarding_shown";
 type ScanMode = "receipt" | "product";
 
-export function useScanLogic(options?: { returnTo?: string }) {
+export function useScanLogic(options?: { listId?: string; returnTo?: string }) {
   const { alert } = useGlassAlert();
   const [scanMode, setScanMode] = useState<ScanMode>("receipt");
   
@@ -44,6 +44,7 @@ export function useScanLogic(options?: { returnTo?: string }) {
   });
 
   const receiptScanner = useReceiptScanner({
+    listId: options?.listId,
     returnTo: options?.returnTo,
   });
 

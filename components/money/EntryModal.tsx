@@ -13,13 +13,16 @@ import type { Choice } from "./AddEntryModal";
 import { useMoneySpace } from "./space";
 import { Chip, errorText, Field, Row, shortDay, TextButton } from "./ui";
 
-export function EntryModal({ entry, pockets, onClose, onOverspend }: {
+export function EntryModal({ entry, pockets, onClose, onOverspend, spaceId: given }: {
   entry: Row | null; pockets: Choice[]; onClose: () => void; onOverspend?: (pocket: Choice, overPence: number) => void;
+  /** For a line shown outside Pockets; otherwise the space on screen. */
+  spaceId?: Id<"moneySpaces">;
 }) {
   const assign = useMutation(api.money.entries.assign);
   const markTransfer = useMutation(api.money.entries.markTransfer);
   const remove = useMutation(api.money.entries.remove);
-  const spaceId = useMoneySpace();
+  const shown = useMoneySpace();
+  const spaceId = given ?? shown;
   const router = useRouter();
   const { alert } = useGlassAlert();
   const [remember, setRemember] = useState(true);
@@ -60,6 +63,7 @@ export function EntryModal({ entry, pockets, onClose, onOverspend }: {
 
   const saveSplit = () =>
     run(() => assign({
+      spaceId,
       entryId: entry!._id as Id<"moneyEntries">,
       parts: Object.entries(shares)
         .map(([pocketId, text]) => ({ pocketId: pocketId as Id<"pockets">, pence: parsePence(text) ?? 0 }))

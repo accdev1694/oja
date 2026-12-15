@@ -16,6 +16,7 @@ import type { PantryItem, ShoppingList } from "./types";
 import type { useStockData } from "./useStockData";
 import { useStockItemActions } from "./useStockItemActions";
 import { useRefineListItemPrice } from "@/hooks/useRefineListItemPrice";
+import { useListBudget } from "@/lib/list/useListBudget";
 
 /** Derive mutation types from useStockData to stay in sync automatically */
 type DataReturn = ReturnType<typeof useStockData>;
@@ -53,6 +54,7 @@ interface StockActionsInput {
  * swipe handlers, remove, add-to-list, merge duplicates, long press, etc.
  */
 export function useStockActions(input: StockActionsInput) {
+  const listBudget = useListBudget();
   const {
     items,
     archivedItems,
@@ -142,7 +144,7 @@ export function useStockActions(input: StockActionsInput) {
           listId = activeLists[0]._id;
         } else {
           const listName = defaultListName();
-          listId = await createList({ name: listName, budget: 50 });
+          listId = await createList({ name: listName, budget: listBudget });
         }
 
         const result = await addListItem({
@@ -160,7 +162,7 @@ export function useStockActions(input: StockActionsInput) {
         console.error("Failed to auto-add to list:", error);
       }
     },
-    [activeLists, createList, addListItem, showToast, setFlyStartPosition, refinePrice]
+    [activeLists, createList, addListItem, showToast, setFlyStartPosition, refinePrice, listBudget]
   );
 
   // ── Swipe handlers ────────────────────────────────────────────────────
@@ -307,7 +309,7 @@ export function useStockActions(input: StockActionsInput) {
       if (planningLists.length === 0) {
         const doCreate = async () => {
           try {
-            const listId = await createList({ name: defaultListName() });
+            const listId = await createList({ name: defaultListName(), budget: listBudget });
             const result = await addListItem({
               listId: listId as Id<"shoppingLists">,
               name: item.name,
@@ -352,6 +354,7 @@ export function useStockActions(input: StockActionsInput) {
       handlePickList,
       setAddToListItem,
       refinePrice,
+      listBudget,
     ]
   );
 

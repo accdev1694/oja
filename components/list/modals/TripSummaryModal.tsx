@@ -1,18 +1,18 @@
 /**
- * TripSummaryModal - Full-screen overlay shown when the user completes a shopping trip.
+ * TripSummaryModal - Confirms the end of a shopping trip. Nothing is finished until
+ * the user chooses to.
  *
  * Displays trip statistics (items checked, duration, budget usage), savings vs
  * estimates, unchecked item management, and actions to scan receipt or finish.
  */
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   View,
   Text,
   Modal,
-  ScrollView,
   Pressable,
-  StyleSheet,
   SafeAreaView,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -20,19 +20,23 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   GlassButton,
   colors,
-  typography,
-  spacing,
-  borderRadius,
 } from "@/components/ui/glass";
 import { haptic } from "@/lib/haptics/safeHaptics";
 import { useTripSummary, type TripStats } from "@/hooks/useTripSummary";
+import { SafeKeyboardAwareScrollView } from "@/lib/keyboard/safeKeyboardController";
+import { parsePence } from "@/convex/lib/money/pence";
+import { TillTotal } from "./TillTotal";
+import { styles } from "./tripSummaryStyles";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export interface TripSummaryModalProps {
   visible: boolean;
   onClose: () => void;
-  onFinish: () => void;
+  /** Pence paid, when the user typed a till total */
+  onFinish: (tillPence?: number) => void;
+  /** False when the user has no pockets to record into */
+  canRecord: boolean;
   onScanReceipt: () => void;
   onContinueShopping: () => void;
   onRemoveItem: (itemId: string) => void;
@@ -41,7 +45,8 @@ export interface TripSummaryModalProps {
     estimatedPrice?: number;
     quantity: number;
   }) => void;
-  stats: TripStats | null;
+  /** undefined while loading; null when the figures could not be found */
+  stats: TripStats | null | undefined;
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -61,14 +66,41 @@ export function TripSummaryModal({
   onRemoveItem,
   onMoveItem,
   stats,
+  canRecord,
 }: TripSummaryModalProps) {
-  const display = useTripSummary(stats);
+  const display = useTripSummary(stats ?? null);
+
+  const [till, setTill] = useState("");
+  const [tillWrong, setTillWrong] = useState(false);
+  useEffect(() => {
+    if (!visible) { setTill(""); setTillWrong(false); }
+  }, [visible]);
 
   function handleFinish() {
+    const pence = till.trim() ? parsePence(till) : undefined;
+    if (till.trim() && (pence === undefined || pence <= 0)) {
+      setTillWrong(true);
+      return;
+    }
     haptic("success");
-    onFinish();
+    onFinish(pence);
   }
 
+  // Still loading, or the figures could not be found: say so, with a way out
+  if (visible && !stats) {
+    return (
+      <Modal visible animationType="fade" transparent onRequestClose={onClose} statusBarTranslucent>
+        <View style={styles.loadingBackdrop}>
+          {stats === undefined ? (
+            <ActivityIndicator size="large" color={colors.accent.primary} accessibilityLabel="Loading trip summary" />
+          ) : (
+            <Text style={styles.headerSubtitle}>Could not load this shop.</Text>
+          )}
+          <GlassButton variant="secondary" onPress={onClose}>Close</GlassButton>
+        </View>
+      </Modal>
+    );
+  }
   if (!stats || !display) return null;
 
   // Budget result section logic
@@ -87,7 +119,8 @@ export function TripSummaryModal({
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.container}>
           {/* Scrollable content */}
-          <ScrollView
+          <SafeKeyboardAwareScrollView
+            bottomOffset={24}
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
@@ -101,7 +134,7 @@ export function TripSummaryModal({
                   color={colors.accent.primary}
                 />
               </View>
-              <Text style={styles.headerTitle}>Trip Complete!</Text>
+              <Text style={styles.headerTitle}>Finish this shop?</Text>
               {stats.storeName ? (
                 <Text style={styles.headerSubtitle}>{stats.storeName}</Text>
               ) : null}
@@ -280,6 +313,14 @@ export function TripSummaryModal({
               </View>
             )}
 
+            {stats.checkedCount === 0 ? (
+              <Text style={styles.uncheckedHeader}>Nothing is ticked yet.</Text>
+            ) : null}
+            {canRecord ? (
+              <TillTotal value={till} onChange={(text) => { setTill(text); setTillWrong(false); }} suggested={stats.actualSpent} />
+            ) : null}
+            {tillWrong ? <Text style={styles.budgetOverText}>Use a figure such as 12.50.</Text> : null}
+
             {/* ── Pantry Note ─────────────────────────────────────── */}
             <View style={styles.pantryNote}>
               <MaterialCommunityIcons
@@ -291,7 +332,7 @@ export function TripSummaryModal({
                 Checked items will be restocked to your pantry
               </Text>
             </View>
-          </ScrollView>
+          </SafeKeyboardAwareScrollView>
 
           {/* ── Sticky Action Buttons ─────────────────────────────── */}
           <View style={styles.actionsContainer}>
@@ -328,243 +369,3 @@ export function TripSummaryModal({
 }
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background.primary,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: spacing.xl,
-    paddingBottom: spacing["3xl"],
-  },
-
-  // ── Header ──────────────────────────────────────────
-  header: {
-    alignItems: "center",
-    marginBottom: spacing["2xl"],
-  },
-  headerIconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: borderRadius.full,
-    backgroundColor: `${colors.accent.primary}15`,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.md,
-  },
-  headerTitle: {
-    ...typography.headlineLarge,
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
-    width: "100%",
-    textAlign: "center",
-  },
-  headerSubtitle: {
-    ...typography.bodyMedium,
-    color: colors.text.secondary,
-    width: "100%",
-    textAlign: "center",
-  },
-
-  // ── Stats Row ───────────────────────────────────────
-  statsRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginBottom: spacing.xl,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: colors.glass.background,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    alignItems: "center",
-  },
-  statValue: {
-    ...typography.numberSmall,
-    color: colors.text.primary,
-    marginBottom: 2,
-  },
-  statLabel: {
-    ...typography.bodySmall,
-    color: colors.text.tertiary,
-  },
-
-  // ── Budget Result ───────────────────────────────────
-  budgetResult: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    marginBottom: spacing.md,
-  },
-  budgetUnder: {
-    backgroundColor: `${colors.semantic.success}12`,
-    borderColor: `${colors.semantic.success}30`,
-  },
-  budgetOver: {
-    backgroundColor: `${colors.semantic.danger}12`,
-    borderColor: `${colors.semantic.danger}30`,
-  },
-  budgetOnTarget: {
-    backgroundColor: `${colors.accent.primary}12`,
-    borderColor: `${colors.accent.primary}30`,
-  },
-  budgetResultText: {
-    ...typography.labelLarge,
-    flex: 1,
-  },
-  budgetUnderText: {
-    color: colors.semantic.success,
-  },
-  budgetOverText: {
-    color: colors.semantic.danger,
-  },
-  budgetOnTargetText: {
-    color: colors.accent.primary,
-  },
-
-  // ── Savings Callout ─────────────────────────────────
-  savingsCallout: {
-    marginBottom: spacing.xl,
-    paddingHorizontal: spacing.xs,
-  },
-  savingsText: {
-    ...typography.bodyMedium,
-    fontWeight: "500",
-  },
-  savingsPositive: {
-    color: colors.semantic.success,
-  },
-  savingsNegative: {
-    color: colors.semantic.danger,
-  },
-
-  // ── Store Breakdown ─────────────────────────────────
-  storeBreakdown: {
-    backgroundColor: colors.glass.background,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
-  },
-  storeBreakdownHeader: {
-    ...typography.labelMedium,
-    color: colors.text.secondary,
-    marginBottom: spacing.md,
-  },
-  storeBreakdownRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  storeBreakdownDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent.primary,
-  },
-  storeBreakdownLabel: {
-    ...typography.bodyMedium,
-    color: colors.text.primary,
-    flex: 1,
-  },
-
-  // ── Unchecked Items ─────────────────────────────────
-  uncheckedSection: {
-    backgroundColor: colors.glass.background,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
-  },
-  uncheckedHeader: {
-    ...typography.labelMedium,
-    color: colors.text.secondary,
-    marginBottom: spacing.md,
-  },
-  uncheckedItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.glass.border,
-  },
-  uncheckedItemInfo: {
-    flex: 1,
-    marginRight: spacing.sm,
-  },
-  uncheckedItemName: {
-    ...typography.bodyMedium,
-    color: colors.text.primary,
-  },
-  uncheckedItemPrice: {
-    ...typography.bodySmall,
-    color: colors.text.tertiary,
-    marginTop: 2,
-  },
-  uncheckedItemActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  uncheckedActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.glass.backgroundHover,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  uncheckedNote: {
-    ...typography.bodySmall,
-    color: colors.text.tertiary,
-    marginTop: spacing.md,
-    fontStyle: "italic",
-  },
-
-  // ── Pantry Note ─────────────────────────────────────
-  pantryNote: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  pantryNoteText: {
-    ...typography.bodySmall,
-    color: colors.text.tertiary,
-    flex: 1,
-  },
-
-  // ── Actions ─────────────────────────────────────────
-  actionsContainer: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
-    paddingBottom: 75,
-    borderTopWidth: 1,
-    borderTopColor: colors.glass.border,
-    backgroundColor: colors.background.primary,
-  },
-  actionsRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  actionBtn: {
-    flex: 1,
-  },
-});

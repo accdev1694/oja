@@ -11,7 +11,7 @@ import {
 } from "../lib/storeNormalizer";
 import { getReceiptIds } from "../lib/receiptHelpers";
 import { getUserListPermissions } from "../partners";
-import { Id } from "../_generated/dataModel";
+import { queueShopSpend } from "../money/shop";
 
 export const markTripStart = mutation({
   args: { 
@@ -55,13 +55,20 @@ export const markTripStart = mutation({
 });
 
 export const finishTrip = mutation({
-  args: { id: v.id("shoppingLists") },
+  args: {
+    id: v.id("shoppingLists"),
+    /** What was paid at the till, when no receipt will be scanned */
+    tillPence: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const list = await ctx.db.get(args.id);
     if (!list) throw new Error("List not found");
 
     const perms = await getUserListPermissions(ctx, args.id, user._id);
+    if (!perms.canView) throw new Error("Unauthorized");
+    // Finishing twice must not move the date or record the money again (checked first: a finished list is read-only)
+    if (list.status === "completed" || list.status === "archived") return { ...list, storeBreakdown: [], recorded: false, skipped: undefined, alreadyFinished: true };
     if (!perms.canEdit) throw new Error("Unauthorized");
 
     const now = Date.now();
@@ -114,8 +121,13 @@ export const finishTrip = mutation({
       subtotal: Math.round(data.subtotal * 100) / 100,
     }));
 
+    const outcome = args.tillPence ? await queueShopSpend(ctx, user._id, list, args.tillPence) : undefined;
+    const recorded = outcome === "queued";
+    // Why a typed total was left out, so the app can say so truthfully
+    const skipped = outcome && outcome !== "queued" ? outcome : undefined;
+
     const result = await ctx.db.get(args.id);
-    return { ...result, storeBreakdown };
+    return { ...result, storeBreakdown, recorded, skipped, alreadyFinished: false };
   },
 });
 

@@ -68,6 +68,12 @@ export const getById = query({
   },
 });
 
+/** A receipt is only filed under a list its owner can reconcile. */
+async function ownedList(ctx: MutationCtx, userId: Id<"users">, listId?: Id<"shoppingLists">) {
+  const list = listId ? await ctx.db.get(listId) : null;
+  return list?.userId === userId ? list._id : undefined;
+}
+
 export const create = mutation({
   args: {
     imageStorageId: v.string(),
@@ -116,7 +122,7 @@ export const create = mutation({
       readLines: reading?.readLines,
       readStoreName: reading?.storeName,
       readPurchaseDate: Date.parse(reading?.purchaseDate ?? "") || undefined,
-      listId: args.listId,
+      listId: await ownedList(ctx, user._id, args.listId),
       imageStorageId: args.imageStorageId,
       storeName: finalStoreName,
       normalizedStoreId: args.storeName ? (normalizeStoreName(args.storeName) ?? undefined) : undefined,

@@ -52,6 +52,7 @@ READ Operations:
 - get_active_lists: See all active shopping lists
 - get_list_items: See items on a specific list
 - get_list_details: Get full details about a list (items, budget, spent, remaining)
+- get_pocket_status: Money left in spending pockets, and safe to spend today (say which space if joint)
 - get_budget_status: Check budget status (spent, remaining, percentage)
 - get_app_summary: Get overview of entire app (lists count, low stock items, savings)
 - get_price_estimate: Check current price for any item

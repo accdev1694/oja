@@ -1,11 +1,29 @@
 import { query } from "../_generated/server";
 import { optionalUser } from "./helpers";
+import { boughtTotal } from "./trip";
+import { closesOf, personalOf, profileOf, savingsOf } from "../money/helpers";
+
+const MILESTONES = [50, 100, 200, 500, 1000];
+
+function milestone(total: number) {
+  const nextMilestone = MILESTONES.find((m) => m > total) ?? MILESTONES[MILESTONES.length - 1];
+  const previous = MILESTONES.filter((m) => m <= total).pop() ?? 0;
+  const progress = nextMilestone > previous ? Math.min(((total - previous) / (nextMilestone - previous)) * 100, 100) : 100;
+  return { nextMilestone, milestoneProgress: Math.max(0, Math.round(progress)) };
+}
 
 export const getSavingsJar = query({
   args: {},
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return { totalSaved: 0, tripsCount: 0, averageSaved: 0, nextMilestone: 50, milestoneProgress: 0 };
+
+    // With pockets there is one savings figure, and it is the pot
+    const own = await personalOf(ctx, user._id);
+    if (own && (await profileOf(ctx, own._id))) {
+      const total = (await savingsOf(ctx, own._id, await closesOf(ctx, own._id))) / 100;
+      return { totalSaved: total, tripsCount: 0, averageSaved: 0, fromPockets: true, ...milestone(total) };
+    }
 
     const completedLists = await ctx.db
       .query("shoppingLists")
@@ -30,10 +48,8 @@ export const getSavingsJar = query({
     for (const list of completed) {
       const items = allListItems.filter(item => item.listId === list._id);
 
-      const spent = items.reduce(
-        (sum, item) => sum + (item.actualPrice || item.estimatedPrice || 0) * item.quantity,
-        0
-      );
+      const spent = boughtTotal(items);
+      if (spent === null) continue;
 
       const saved = (list.budget || 0) - spent;
       if (saved > 0) {
@@ -42,19 +58,11 @@ export const getSavingsJar = query({
       }
     }
 
-    const milestones = [50, 100, 200, 500, 1000];
-    const nextMilestone = milestones.find((m) => m > totalSaved) || milestones[milestones.length - 1];
-    const prevMilestone = milestones.filter((m) => m <= totalSaved).pop() || 0;
-    const milestoneProgress = nextMilestone > prevMilestone
-      ? Math.min(((totalSaved - prevMilestone) / (nextMilestone - prevMilestone)) * 100, 100)
-      : 100;
-
     return {
       totalSaved: Math.round(totalSaved * 100) / 100,
       tripsCount,
       averageSaved: tripsCount > 0 ? Math.round((totalSaved / tripsCount) * 100) / 100 : 0,
-      nextMilestone,
-      milestoneProgress: Math.round(milestoneProgress),
+      ...milestone(totalSaved),
     };
   },
 });

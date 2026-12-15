@@ -7,7 +7,8 @@ import { styles } from "./styles";
 
 interface ListFooterProps {
   isFinishing: boolean;
-  onFinishTrip: () => void;
+  /** Absent once the shop is finished */
+  onFinishTrip?: () => void;
   activeShopper?: { name: string } | null;
   checkedCount: number;
   totalCount: number;
@@ -56,7 +57,7 @@ export const ListFooter = ({
           </Pressable>
         )}
 
-        <GlassButton
+        {onFinishTrip && <GlassButton
           variant="primary"
           size="md"
           icon={totalCount > 0 && checkedCount === totalCount ? "party-popper" : "check-all"}
@@ -75,7 +76,7 @@ export const ListFooter = ({
           {totalCount > 0 && checkedCount === totalCount
             ? `All Done! (${checkedCount}/${totalCount})`
             : `Finish Shop (${checkedCount}/${totalCount})`}
-        </GlassButton>
+        </GlassButton>}
       </View>
     </LinearGradient>
   );

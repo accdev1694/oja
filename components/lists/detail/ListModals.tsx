@@ -34,6 +34,7 @@ export function ListModals({
   showSummaryModal,
   onCloseSummaryModal,
   onFinishSummary,
+  canRecordSpend,
   onScanReceipt,
   onContinueShopping,
   onRemoveItem,
@@ -88,12 +89,13 @@ export function ListModals({
   onSaveBudget: (budget: number | undefined) => Promise<void>;
   showSummaryModal: boolean;
   onCloseSummaryModal: () => void;
-  onFinishSummary: () => void;
+  onFinishSummary: (tillPence?: number) => void;
+  canRecordSpend: boolean;
   onScanReceipt: () => void;
   onContinueShopping: () => void;
   onRemoveItem: (itemId: string) => void;
   onMoveItem: () => void;
-  tripSummary: TripStats | null;
+  tripSummary: TripStats | null | undefined;
   showScanNudge: boolean;
   onScanReceiptNudge: () => void;
   onDismissScanNudge: () => void;
@@ -147,6 +149,7 @@ export function ListModals({
         onRemoveItem={onRemoveItem}
         onMoveItem={onMoveItem}
         stats={tripSummary}
+        canRecord={canRecordSpend}
       />
 
       <ScanReceiptNudgeModal

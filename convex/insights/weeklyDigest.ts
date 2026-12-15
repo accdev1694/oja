@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { Doc } from "../_generated/dataModel";
 import { optionalUser } from "./helpers";
+import { boughtTotal } from "./trip";
 
 /**
  * Get weekly spending digest with sparkline data
@@ -70,12 +71,10 @@ export const getWeeklyDigest = query({
     }
 
     for (const list of completedThisWeek) {
-      if (list.budget) totalBudget += list.budget;
-      const items = allListItems.filter(item => item.listId === list._id);
-      totalSpent += items.reduce(
-        (sum, item) => sum + (item.actualPrice || item.estimatedPrice || 0) * item.quantity,
-        0
-      );
+      const spent = boughtTotal(allListItems.filter(item => item.listId === list._id));
+      if (spent === null || !list.budget) continue;
+      totalBudget += list.budget;
+      totalSpent += spent;
     }
 
     const budgetSaved = totalBudget - totalSpent;

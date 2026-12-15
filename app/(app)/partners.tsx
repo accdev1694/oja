@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, ScrollView, Share, Pressable } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useState } from "react";
@@ -21,7 +21,13 @@ import {
 import { usePartnerRole } from "@/hooks/usePartnerRole";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
-export default function PartnersScreen() {
+export default function PartnersRoute() {
+  const { listId } = useLocalSearchParams<{ listId?: string }>();
+  // Partners belong to a list: without one there is nothing to load
+  return listId ? <PartnersScreen /> : <Redirect href="/(app)/(tabs)" />;
+}
+
+function PartnersScreen() {
   const { listId } = useLocalSearchParams<{ listId: string }>();
   const router = useRouter();
   const { alert } = useGlassAlert();

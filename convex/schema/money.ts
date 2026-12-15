@@ -100,6 +100,12 @@ export const moneyTables = {
     /** The bank's or statement's identity for this line */
     externalId: v.optional(v.string()),
     receiptId: v.optional(v.id("receipts")),
+    /** The shopping list this paid for, so its receipt is not counted again */
+    listId: v.optional(v.id("shoppingLists")),
+    /** What was typed for that shop. The figure is this, or its receipts' total if that is more */
+    typedPence: v.optional(v.number()),
+    /** Every receipt this shop's figure has counted, so a recount never loses or doubles one */
+    receiptIds: v.optional(v.array(v.id("receipts"))),
     /** Who added it. Absent for bank lines, or when that person has gone */
     addedBy: v.optional(v.id("users")),
     createdAt: v.number(),
@@ -108,6 +114,7 @@ export const moneyTables = {
     .index("by_space_day", ["spaceId", "day"])
     .index("by_space_external", ["spaceId", "externalId"])
     .index("by_receipt", ["receiptId"])
+    .index("by_list", ["listId"])
     .index("by_space", ["spaceId"]),
 
   /** What the user taught: this payee belongs to that pocket */

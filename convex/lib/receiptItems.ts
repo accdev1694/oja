@@ -1,3 +1,4 @@
+import { normalizeCategory } from "./categoryNormalizer";
 /** Makes AI-read receipt lines safe for receipts.create, which rejects null. */
 
 export interface ParsedReceiptItem {
@@ -18,6 +19,9 @@ function amount(value: unknown): number | undefined {
   return typeof parsed === "number" && Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** Pockets and the pantry match on the canonical names only. */
+const knownCategory = (value?: string) => (value ? normalizeCategory(value) : undefined);
+
 export function sanitizeReceiptItems(raw: unknown[]): ParsedReceiptItem[] {
   return raw.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
@@ -31,7 +35,7 @@ export function sanitizeReceiptItems(raw: unknown[]): ParsedReceiptItem[] {
     const isRate = quantity === 1 && unit !== undefined && total !== undefined && total > 0 && unit > total + 0.01;
     const unitPrice = isRate ? total : unit ?? (total ?? 0) / quantity;
     const optional = {
-      category: text(item.category),
+      category: knownCategory(text(item.category)),
       size: text(item.size),
       unit: text(item.unit),
       confidence: amount(item.confidence),

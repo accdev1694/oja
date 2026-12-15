@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import * as ImagePicker from "expo-image-picker";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { haptic } from "@/lib/haptics/safeHaptics";
 import { useRouter, type Href } from "expo-router";
 
@@ -9,6 +10,8 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit for receipts (can be large
 
 export interface UseReceiptScannerOptions {
   returnTo?: string;
+  /** The shopping list this receipt was scanned from */
+  listId?: string;
   onSuccess?: (receiptId: string) => void;
 }
 
@@ -65,7 +68,10 @@ export function useReceiptScanner(options?: UseReceiptScannerOptions) {
           subtotal: parsed.subtotal,
           imageQuality: parsed.imageQuality,
           imageHash: parsed.imageHash,
+          listId: options?.listId as Id<"shoppingLists"> | undefined,
         });
+        // The tab stays mounted: the next scan must not inherit this list
+        if (options?.listId) router.setParams({ listId: undefined });
 
         haptic("success");
         setIsProcessing(false);

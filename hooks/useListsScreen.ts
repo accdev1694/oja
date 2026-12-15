@@ -8,8 +8,10 @@ import { useShoppingList } from "@/hooks";
 import { useNotifications } from "@/hooks";
 import { defaultListName } from "@/lib/list/helpers";
 import { Id } from "@/convex/_generated/dataModel";
+import { useListBudget } from "@/lib/list/useListBudget";
 
 export function useListsScreen() {
+  const listBudget = useListBudget();
   const router = useRouter();
   const { alert } = useGlassAlert();
 
@@ -166,7 +168,7 @@ export function useListsScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const name = defaultListName();
     try {
-      const listId = await createList({ name, budget: 50 });
+      const listId = await createList({ name, budget: listBudget });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.push(`/list/${listId}`);
     } catch (error) {
@@ -179,7 +181,7 @@ export function useListsScreen() {
     } finally {
       setIsCreating(false);
     }
-  }, [isCreating, createList, router, alert, isListLimitError, showListLimitAlert]);
+  }, [isCreating, createList, router, alert, isListLimitError, showListLimitAlert, listBudget]);
 
   const handleShowTemplatePicker = useCallback(() => {
     setShowCreateOptionsModal(false);
