@@ -26,7 +26,7 @@ export default function PocketsScreen() {
   const spaceId = useMoneySpace();
   const overview = useQuery(api.money.overview.overview, { today, spaceId });
   const recent = useQuery(api.money.overview.activity, { today, spaceId });
-  const planned = useQuery(api.money.shop.planned, { spaceId });
+  const planned = useQuery(api.money.shop.planned, { spaceId, today });
   const [ownSetup, setOwnSetup] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Editable | null>(null);

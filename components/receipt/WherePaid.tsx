@@ -14,8 +14,8 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { formatPence } from "@/convex/lib/money/pence";
 
 export function WherePaid({ receiptId }: { receiptId: Id<"receipts"> }) {
-  const spend = useQuery(api.money.shop.receiptSpend, { receiptId });
   const today = useToday();
+  const spend = useQuery(api.money.shop.receiptSpend, { receiptId, today });
   const overview = useQuery(api.money.overview.overview, spend ? { today, spaceId: spend.spaceId } : "skip");
   const [changing, setChanging] = useState(false);
   // No pockets, or the spend is still being filed: it appears when ready
@@ -40,7 +40,7 @@ export function WherePaid({ receiptId }: { receiptId: Id<"receipts"> }) {
           </Text>
         </View>
       ))}
-      <TextButton label="Change" iconName="pencil-outline" onPress={() => setChanging(true)} />
+      {choices.length ? <TextButton label="Change" iconName="pencil-outline" onPress={() => setChanging(true)} /> : null}
       <EntryModal spaceId={spend.spaceId} entry={changing && choices.length ? (spend.entry as Row) : null} pockets={choices} onClose={() => setChanging(false)} />
     </GlassCard>
   );

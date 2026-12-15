@@ -354,6 +354,7 @@ export function useStockActions(input: StockActionsInput) {
       handlePickList,
       setAddToListItem,
       refinePrice,
+      listBudget,
     ]
   );
 

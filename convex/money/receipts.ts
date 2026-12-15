@@ -9,8 +9,8 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, MutationCtx } from "../_generated/server";
 import { choosePocket, Part, splitByItems } from "../lib/money/categorize";
-import { findTwin } from "../lib/money/ledger";
-import { MAX_PENCE, toPence } from "../lib/money/pence";
+import { closeFigures, daysApart, findTwin, samePayee } from "../lib/money/ledger";
+import { apportion, MAX_PENCE, toPence } from "../lib/money/pence";
 import { addDays, ukDay } from "../lib/money/period";
 import { recloseDay } from "./close";
 import { entriesBetween, pocketsOf, profileOf, receiptSpaceOf } from "./helpers";
@@ -28,6 +28,58 @@ async function partsFor(ctx: MutationCtx, spaceId: Id<"moneySpaces">, receipt: D
     ?? pockets.find((p) => p.templateKey === "other");
   const parts: Part[] = splitByItems(pence, receipt.items, pockets, shop);
   return parts.map((p) => ({ pocketId: p.pocketId as Id<"pockets"> | undefined, pence: p.pence }));
+}
+
+/** Receipts of a shop's list that count: finished, shown, and from someone in the space. */
+async function receiptsOfList(ctx: MutationCtx, spaceId: Id<"moneySpaces">, listId: Id<"shoppingLists">, leaving?: Id<"receipts">) {
+  const all = await ctx.db.query("receipts").withIndex("by_list", (q) => q.eq("listId", listId)).collect();
+  const counted: Doc<"receipts">[] = [];
+  for (const r of all) {
+    if (r._id === leaving || r.isHidden || r.isAdminSeed || r.processingStatus !== "completed") continue;
+    if (await stillIn(ctx, r.userId, spaceId)) counted.push(r);
+  }
+  return counted;
+}
+
+/**
+ * A shop that was typed in or paid by the bank is one entry. Its money is the typed
+ * figure, or what its receipts add up to if that is more, so it never depends on the
+ * order receipts arrive in, and a deleted receipt gives the typed figure back. A
+ * bank line keeps its own figure.
+ */
+async function applyShop(
+  ctx: MutationCtx,
+  spaceId: Id<"moneySpaces">,
+  shop: Doc<"moneyEntries">,
+  counted: Doc<"receipts">[],
+  fallback?: Doc<"receipts">
+) {
+  const banked = !!shop.externalId;
+  const typed = shop.typedPence ?? shop.pence;
+  const total = counted.reduce((n, r) => n + toPence(r.total), 0);
+  const figure = banked ? shop.pence : Math.max(typed, total);
+  const linked = counted.find((r) => r._id === shop.receiptId) ?? counted[0] ?? fallback;
+  const parts = linked
+    ? await partsFor(ctx, spaceId, linked, figure)
+    : (() => {
+        const shares = apportion(figure, shop.parts.map((p) => p.pence));
+        const kept = shop.parts.map((p, i) => ({ pocketId: p.pocketId, pence: shares[i] })).filter((p) => p.pence > 0);
+        return kept.length ? kept : [{ pocketId: undefined, pence: figure }];
+      })();
+  await ctx.db.patch(shop._id, {
+    receiptId: linked?._id,
+    parts,
+    ...(banked ? {} : { pence: figure, typedPence: typed, source: figure > typed ? ("receipt" as const) : ("manual" as const) }),
+    transfer: undefined,
+    updatedAt: Date.now(),
+  });
+  await recloseDay(ctx, spaceId, shop.day);
+}
+
+async function settleShop(ctx: MutationCtx, spaceId: Id<"moneySpaces">, shop: Doc<"moneyEntries">, receipt: Doc<"receipts">) {
+  // A receipt with a list counts with the list's others; one without counts alone
+  const counted = receipt.listId ? await receiptsOfList(ctx, spaceId, receipt.listId) : [receipt];
+  await applyShop(ctx, spaceId, shop, counted.some((r) => r._id === receipt._id) ? counted : [receipt, ...counted], receipt);
 }
 
 async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
@@ -52,27 +104,41 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const parts = await partsFor(ctx, space._id, receipt, pence);
 
   const nearby = await entriesBetween(ctx, space._id, addDays(day, -3), addDays(day, 3));
-  // A till total typed when the list was finished: the receipt is the better record
-  const till = receipt.listId ? nearby.find((e) => e.listId === receipt.listId && !e.receiptId && !e.externalId) : undefined;
 
-  if (existing) {
-    if (till && till._id !== existing._id) {
-      await ctx.db.delete(till._id);
-      await recloseDay(ctx, space._id, till.day);
+  // The shop this receipt belongs to, when its money was typed in or came from the bank.
+  // By its list, whatever the date; failing that (a receipt with no list, such as a
+  // partner's), the same person's total at the same shop, a day or less away, for about
+  // the same money.
+  const byList = receipt.listId
+    ? (await ctx.db.query("moneyEntries").withIndex("by_list", (q) => q.eq("listId", receipt.listId)).collect()).find((e) => e.spaceId === space._id)
+    : undefined;
+  const byFigures = receipt.listId || existing
+    ? undefined
+    : nearby
+        .filter((e) => e.listId && !e.receiptId && e.direction === "out" && e.addedBy === receipt.userId && closeFigures(e.pence, pence) && daysApart(e.day, day) <= 1 && samePayee(e.merchant, merchant))
+        .sort((a, b) => Math.abs(a.pence - pence) - Math.abs(b.pence - pence) || daysApart(a.day, day) - daysApart(b.day, day))[0];
+  const shop = existing?.listId ? existing : byList ?? byFigures;
+  // A line of its own that is a bank line or the user's own entry is never folded into a shop
+  const alone = !existing || existing._id === shop?._id || (existing.source === "receipt" && !existing.externalId);
+  if (shop && alone) {
+    await settleShop(ctx, space._id, shop, receipt);
+    if (existing && existing._id !== shop._id) {
+      await ctx.db.delete(existing._id);
+      await recloseDay(ctx, space._id, existing.day);
     }
-    // The bank's figure and date are the truth of a line it has confirmed
-    if (existing.externalId && existing.pence !== pence) return;
-    const moved = existing.externalId ? {} : { day, pence, merchant };
-    await ctx.db.patch(existing._id, { ...moved, parts, updatedAt: now });
-    await recloseDay(ctx, space._id, existing.day);
-    if (day !== existing.day) await recloseDay(ctx, space._id, day);
     return;
   }
 
-  if (till) {
-    await ctx.db.patch(till._id, { receiptId, day, pence, merchant, parts, updatedAt: now });
-    await recloseDay(ctx, space._id, till.day);
-    if (day !== till.day) await recloseDay(ctx, space._id, day);
+  if (existing) {
+    // The bank's figure and date are the truth of a line it has confirmed
+    const banked = !!existing.externalId;
+    await ctx.db.patch(existing._id, {
+      ...(banked ? {} : { day, pence, merchant }),
+      parts: banked && existing.pence !== pence ? await partsFor(ctx, space._id, receipt, existing.pence) : parts,
+      updatedAt: now,
+    });
+    await recloseDay(ctx, space._id, existing.day);
+    if (!banked && day !== existing.day) await recloseDay(ctx, space._id, day);
     return;
   }
 
@@ -94,6 +160,12 @@ async function sync(ctx: MutationCtx, receiptId: Id<"receipts">) {
 async function unlink(ctx: MutationCtx, receiptId: Id<"receipts">) {
   const entry = await entryFor(ctx, receiptId);
   if (!entry) return;
+  // A shop that was typed in or banked stays: it gives back its typed figure, or moves to another of its receipts
+  if (entry.listId) {
+    const counted = await receiptsOfList(ctx, entry.spaceId, entry.listId, receiptId);
+    await applyShop(ctx, entry.spaceId, { ...entry, receiptId: undefined }, counted);
+    return;
+  }
   const receipt = await ctx.db.get(receiptId);
   const gone = receipt ? !(await stillIn(ctx, receipt.userId, entry.spaceId)) : false;
   // A line the bank or the user also recorded stays; only the receipt leaves it

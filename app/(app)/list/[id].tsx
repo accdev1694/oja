@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { PocketCheck } from "@/components/money/PocketCheck";
-import { useToday } from "@/components/money/useToday";
 import {
   View,
   Text,
@@ -112,7 +111,7 @@ export default function ListDetailScreen() {
   );
   const { isFinishing, finishTrip } = useTripLogic({ listId: id });
   const tripStats = useQuery(api.shoppingLists.getTripStats, showSummaryModal ? { id } : "skip");
-  const groceryWeek = useQuery(api.money.shop.groceryWeek, { today: useToday() });
+  const recordsShops = useQuery(api.money.shop.recordsShops, {});
 
   const addHint = useHint("list_detail_add", "delayed");
   const budgetHint = useHint("list_detail_budget", "manual");
@@ -310,10 +309,22 @@ export default function ListDetailScreen() {
         showEditModal={showEditModal} onCloseEditModal={() => setShowEditModal(false)} onSaveListName={handleSaveListName}
         showBudgetModal={showBudgetModal} onCloseBudgetModal={() => setShowBudgetModal(false)} onSaveBudget={handleSaveBudget}
         showSummaryModal={showSummaryModal} onCloseSummaryModal={() => setShowSummaryModal(false)}
-        canRecordSpend={!!groceryWeek}
+        canRecordSpend={!!recordsShops}
         onFinishSummary={async (tillPence) => {
           setShowSummaryModal(false);
-          try { await finishTrip(tillPence); } catch { return alert("Could not finish", "Please try again."); }
+          try {
+            const done = await finishTrip(tillPence);
+            if (tillPence && done.alreadyFinished) {
+              alert("Total not added", "This shop was already finished, so the till total was left out.");
+            } else if (tillPence && !done.recorded) {
+              const why: Record<string, string> = {
+                duplicate: "This shop is already in your pockets, so the till total was left out.",
+                invalid: "That total could not be used. You can add the spend from Pockets.",
+                setup: "Set up Pockets to record shops. The shop itself is finished.",
+              };
+              alert("Total not added", why[done.skipped ?? ""] ?? "It could not be recorded just now. You can add the spend from Pockets.");
+            }
+          } catch { return alert("Could not finish", "Please try again."); }
           if (!list.healthAnalysis && (items?.length ?? 0) >= 5) setShowHealthModal(true);
           else if (!tillPence) setShowScanNudge(true);
         }}
@@ -325,7 +336,7 @@ export default function ListDetailScreen() {
         onContinueShopping={() => setShowSummaryModal(false)}
         onRemoveItem={(itemId) => removeItem({ id: itemId as Id<"listItems"> })}
         onMoveItem={() => alert("Move Item", "Feature coming soon.")}
-        tripSummary={(tripStats as TripStats | null | undefined) ?? null}
+        tripSummary={tripStats as TripStats | null | undefined}
         showScanNudge={showScanNudge}
         onScanReceiptNudge={() => { setShowScanNudge(false); router.push(`/(app)/(tabs)/scan?listId=${id}`); }}
         onDismissScanNudge={() => setShowScanNudge(false)}

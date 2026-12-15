@@ -39,11 +39,14 @@ export function world() {
     patch: async (id: string, value: object) => { Object.assign(all().find((r) => r._id === id) as Row, value); },
     delete: async (id: string) => { for (const k of Object.keys(tables)) tables[k] = tables[k].filter((r) => r._id !== id); },
   };
-  const ctx = { db, auth: { getUserIdentity: async () => ({ subject: who, name: who }) } };
+  /** Work handed to the scheduler; tests run it by calling the internal function with these args */
+  const queued: { ref: unknown; args: Record<string, unknown> }[] = [];
+  const scheduler = { runAfter: async (_ms: number, ref: unknown, args: Record<string, unknown>) => { queued.push({ ref, args }); } };
+  const ctx = { db, scheduler, auth: { getUserIdentity: async () => ({ subject: who, name: who }) } };
   const people: Record<string, string> = {};
   for (const name of ["ann", "ben", "cat", "dan", "eve", "fay", "gus"]) {
     (tables.users ??= []).push({ _id: `users:${name}`, clerkId: `clerk-${name}`, name });
     people[name] = `users:${name}`;
   }
-  return { ctx, tables, as: (name: string) => { who = `clerk-${name}`; }, people };
+  return { ctx, tables, queued, as: (name: string) => { who = `clerk-${name}`; }, people };
 }

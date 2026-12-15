@@ -16,7 +16,15 @@ export function useTripLogic({ listId }: { listId: Id<"shoppingLists"> }) {
         setIsFinishing(true);
         haptic("success");
         const result = await finishTripMutation({ id: listId, tillPence });
-        await restockFromCheckedItemsMutation({ listId });
+        // Only the first finish restocks, and only the owner's pantry can be restocked: a
+        // partner finishing, or a second device finishing again, must not fail or count twice
+        if (!result.alreadyFinished) {
+          try {
+            await restockFromCheckedItemsMutation({ listId });
+          } catch (error) {
+            console.warn("Pantry was not restocked after the shop:", error);
+          }
+        }
         return result;
       } finally {
         setIsFinishing(false);

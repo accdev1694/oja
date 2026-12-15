@@ -2,6 +2,7 @@
 
 import { v } from "convex/values";
 import { query, QueryCtx } from "../_generated/server";
+import { normalizeCategory } from "../lib/categoryNormalizer";
 import { ListLine, whatToDefer } from "../lib/money/budget";
 import { toPence } from "../lib/money/pence";
 import { isDay, ukDay } from "../lib/money/period";
@@ -34,7 +35,8 @@ export const listCheck = query({
     const trolley = new Map<string, number>();
     // Ticked items are in the trolley but not yet paid for, so they still count
     for (const item of items) {
-      const home = pockets.find((p) => !p.archivedDay && item.category && p.categories.includes(item.category)) ?? groceries;
+      const category = item.category ? normalizeCategory(item.category) : undefined;
+      const home = pockets.find((p) => !p.archivedDay && category && p.categories.includes(category)) ?? groceries;
       const pence = toPence((item.estimatedPrice ?? 0) * item.quantity);
       if (!home || pence <= 0) continue;
       if (item.isChecked) trolley.set(home._id, (trolley.get(home._id) ?? 0) + pence);

@@ -42,7 +42,6 @@ export function EditItemModal({ item, storeName, onClose, onSave }: EditItemModa
   const [editPrice, setEditPrice] = useState("");
   const [editSize, setEditSize] = useState("");
   const [priceWasEdited, setPriceWasEdited] = useState(false);
-  const [sizeWasEdited, setSizeWasEdited] = useState(false);
   const { alert } = useGlassAlert();
 
   // Sync fields when item changes
@@ -53,7 +52,6 @@ export function EditItemModal({ item, storeName, onClose, onSave }: EditItemModa
       setEditPrice(item.estimatedPrice ? String(item.estimatedPrice) : "");
       setEditSize(item.size || "");
       setPriceWasEdited(false);
-      setSizeWasEdited(false);
     }
   }, [item]);
 
@@ -66,13 +64,7 @@ export function EditItemModal({ item, storeName, onClose, onSave }: EditItemModa
     }
   };
 
-  // Track if user changed the size
-  const handleSizeChange = (value: string) => {
-    setEditSize(value);
-    if (value !== item?.size) {
-      setSizeWasEdited(true);
-    }
-  };
+  const handleSizeChange = (value: string) => setEditSize(value);
 
   function handleClose() {
     setEditName("");
@@ -80,7 +72,6 @@ export function EditItemModal({ item, storeName, onClose, onSave }: EditItemModa
     setEditPrice("");
     setEditSize("");
     setPriceWasEdited(false);
-    setSizeWasEdited(false);
     onClose();
   }
 

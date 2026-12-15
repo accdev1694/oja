@@ -95,7 +95,7 @@ export function ListModals({
   onContinueShopping: () => void;
   onRemoveItem: (itemId: string) => void;
   onMoveItem: () => void;
-  tripSummary: TripStats | null;
+  tripSummary: TripStats | null | undefined;
   showScanNudge: boolean;
   onScanReceiptNudge: () => void;
   onDismissScanNudge: () => void;

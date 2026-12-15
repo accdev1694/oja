@@ -11,7 +11,7 @@ import {
 } from "../lib/storeNormalizer";
 import { getReceiptIds } from "../lib/receiptHelpers";
 import { getUserListPermissions } from "../partners";
-import { recordShopSpend } from "../money/shop";
+import { queueShopSpend } from "../money/shop";
 
 export const markTripStart = mutation({
   args: { 
@@ -68,7 +68,7 @@ export const finishTrip = mutation({
     const perms = await getUserListPermissions(ctx, args.id, user._id);
     if (!perms.canView) throw new Error("Unauthorized");
     // Finishing twice must not move the date or record the money again (checked first: a finished list is read-only)
-    if (list.status === "completed" || list.status === "archived") return { ...list, storeBreakdown: [], recorded: false };
+    if (list.status === "completed" || list.status === "archived") return { ...list, storeBreakdown: [], recorded: false, skipped: undefined, alreadyFinished: true };
     if (!perms.canEdit) throw new Error("Unauthorized");
 
     const now = Date.now();
@@ -121,10 +121,13 @@ export const finishTrip = mutation({
       subtotal: Math.round(data.subtotal * 100) / 100,
     }));
 
-    const recorded = args.tillPence ? await recordShopSpend(ctx, user._id, list, items, args.tillPence) : false;
+    const outcome = args.tillPence ? await queueShopSpend(ctx, user._id, list, args.tillPence) : undefined;
+    const recorded = outcome === "queued";
+    // Why a typed total was left out, so the app can say so truthfully
+    const skipped = outcome && outcome !== "queued" ? outcome : undefined;
 
     const result = await ctx.db.get(args.id);
-    return { ...result, storeBreakdown, recorded };
+    return { ...result, storeBreakdown, recorded, skipped, alreadyFinished: false };
   },
 });
 

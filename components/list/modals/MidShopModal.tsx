@@ -10,9 +10,7 @@ import {
   typography,
   spacing,
   borderRadius,
-  useGlassAlert,
 } from "@/components/ui/glass";
-import type { Id } from "@/convex/_generated/dataModel";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 

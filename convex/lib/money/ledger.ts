@@ -45,10 +45,16 @@ export function balanceAt(opening: Opening, entries: Entry[], upTo?: string): nu
   }, balancePence);
 }
 
+/** Whole days between two days (0 for the same day). */
+export const daysApart = (a: string, b: string) => (a <= b ? daysBetween(a, b) : daysBetween(b, a)) - 1;
+
+/** Two figures are for the same shop when they are near: within £2, or 10% if that is more. */
+export const closeFigures = (a: number, b: number) => Math.abs(a - b) <= Math.max(200, Math.round(Math.max(a, b) * 0.1));
+
 /** Card payments reach a statement up to a few days after the till. */
 const SETTLES_WITHIN = 3;
 
-function samePayee(a: string, b: string): boolean {
+export function samePayee(a: string, b: string): boolean {
   const [x, y] = [normalizeStoreName(a), normalizeStoreName(b)];
   if (x && y) return x === y;
   const [k, l] = [merchantKey(a), merchantKey(b)];

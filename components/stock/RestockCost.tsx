@@ -10,6 +10,7 @@ import { useToday } from "@/components/money/useToday";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { formatPence, toPence } from "@/convex/lib/money/pence";
+import { haptic } from "@/lib/haptics/safeHaptics";
 import { defaultListName } from "@/lib/list/helpers";
 import { useListBudget } from "@/lib/list/useListBudget";
 
@@ -30,6 +31,7 @@ export function RestockCost({ items }: { items: Doc<"pantryItems">[] }) {
   const unpriced = wanted.length - priced.length;
 
   async function makeList() {
+    haptic("light");
     setAdding(true);
     try {
       const open = lists?.find((l) => l.status === "active");
