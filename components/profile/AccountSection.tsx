@@ -70,10 +70,10 @@ export function AccountSection({
         <GlassCard variant="standard" style={styles.referralCard}>
           <View style={styles.referralHeader}>
             <MaterialCommunityIcons name="gift-outline" size={24} color={colors.accent.primary} />
-            <Text style={styles.referralTitle}>Invite Friends, Get Points</Text>
+            <Text style={styles.referralTitle}>Invite Friends</Text>
           </View>
           <Text style={styles.referralSubtitle}>
-            Get 500 pts (£0.50) for every friend who joins. They&apos;ll get 500 pts too!
+            Share your code with friends who would like Oja.
           </Text>
 
           <View style={styles.referralCodeBox}>
@@ -93,7 +93,7 @@ export function AccountSection({
 
           {referralInfo?.referredUsers && referralInfo.referredUsers.length > 0 && (
             <Text style={styles.referralStats}>
-              {referralInfo.referredUsers.length} friend{referralInfo.referredUsers.length !== 1 ? "s" : ""} joined · {referralInfo.pointsEarned} pts earned
+              {referralInfo.referredUsers.length} friend{referralInfo.referredUsers.length !== 1 ? "s" : ""} joined
             </Text>
           )}
         </GlassCard>
