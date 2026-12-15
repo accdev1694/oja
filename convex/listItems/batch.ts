@@ -42,6 +42,8 @@ export const addBatchFromScan = mutation({
     const now = Date.now();
     let added = 0;
     let bumped = 0;
+    // The rows each scanned item landed on, in order, so the app can open one to edit
+    const itemIds: Id<"listItems">[] = [];
     const list = await ctx.db.get(args.listId);
     const store = list?.normalizedStoreId ?? list?.storeName;
 
@@ -50,6 +52,7 @@ export const addBatchFromScan = mutation({
       if (existing) {
         await ctx.db.patch(existing._id, { quantity: existing.quantity + (item.quantity || 1), updatedAt: now });
         bumped++;
+        itemIds.push(existing._id);
       } else {
         const cleaned = cleanItemForStorage(item.name, item.size, item.unit);
         const category = resolveCategory(cleaned.name, item.category) ?? item.category;
@@ -71,7 +74,7 @@ export const addBatchFromScan = mutation({
           priceConfidence = 0.3;
         }
 
-        await ctx.db.insert("listItems", {
+        const newId = await ctx.db.insert("listItems", {
           listId: args.listId,
           userId: user._id,
           name: cleaned.name,
@@ -89,12 +92,13 @@ export const addBatchFromScan = mutation({
           updatedAt: now,
         });
         added++;
+        itemIds.push(newId);
       }
       await enrichGlobalFromProductScan(ctx, item, user._id);
     }
 
     await recalculateListTotal(ctx, args.listId);
-    return { added, bumped };
+    return { added, bumped, itemIds };
   },
 });
 
@@ -231,7 +235,7 @@ export const addAndSeedPantry = mutation({
     force: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ status: string; itemId?: Id<"listItems">; existingItemId?: Id<"listItems">; [key: string]: unknown }> => {
-    const user = await requireUser(ctx);
+    await requireUser(ctx);
 
     const category = resolveCategory(args.name, args.category) ?? args.category;
     const pantryId: Id<"pantryItems"> = await ctx.runMutation(api.pantryItems.create, {

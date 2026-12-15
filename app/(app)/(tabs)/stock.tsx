@@ -23,6 +23,7 @@ import { StockBanners } from "@/components/stock/StockBanners";
 import { RestockCost } from "@/components/stock/RestockCost";
 import { ExpandableSearchHeader } from "@/components/stock/ExpandableSearchHeader";
 import { StockModalsAndOverlays } from "@/components/stock/StockModalsAndOverlays";
+import { EditScannedPantryItem } from "@/components/stock/EditScannedPantryItem";
 import { useStockScreen } from "@/hooks/useStockScreen";
 
 export default function PantryScreen() {
@@ -223,6 +224,8 @@ export default function PantryScreen() {
             onToggleEssentials={toggleEssentials}
           />
         </View>
+
+        <EditScannedPantryItem />
 
         <StockModalsAndOverlays
           toastVisible={toastVisible}

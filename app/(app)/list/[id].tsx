@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PocketCheck } from "@/components/money/PocketCheck";
 import {
   View,
@@ -7,6 +7,7 @@ import {
   Pressable,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { useKeyboardVisibility } from "@/hooks/useKeyboardVisibility";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -53,6 +54,11 @@ export default function ListDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarBottom = 62 + Math.max(insets.bottom, spacing.sm);
+  const keyboardVisible = useKeyboardVisibility();
+  // Room for the footer (fade, buttons and tab bar) so the last item can scroll clear of it; the footer steps aside while typing
+  const footerRoom = tabBarBottom + spacing["6xl"] + 112;
+  // While typing the keyboard covers the list's lower part, so keep extra room to scroll rows above it
+  const listBottomPadding = keyboardVisible ? footerRoom + 320 : footerRoom;
   const { alert } = useGlassAlert();
   const { showToast } = useDelightToast();
   const { user } = useCurrentUser();
@@ -166,6 +172,15 @@ export default function ListDetailScreen() {
   }, [id, updateListName]);
 
   const handleBudgetDialPress = useCallback(() => setShowBudgetModal(true), []);
+  // Arriving from a scan with an item to finish: open its editor once, then forget the request
+  const editItemParam = typeof params.editItem === "string" ? params.editItem : undefined;
+  useEffect(() => {
+    if (!editItemParam || !items) return;
+    const found = items.find((i) => i._id === editItemParam);
+    if (!found) return;
+    setEditingItem(found);
+    router.setParams({ editItem: undefined });
+  }, [editItemParam, items, router]);
   const handleEditItem = useCallback((i: ListItem) => setEditingItem(i), []);
 
   const handleSaveEditItem = useCallback(async (updates: {
@@ -273,7 +288,8 @@ export default function ListDetailScreen() {
         data={displayItems} renderItem={renderListItem} keyExtractor={listKeyExtractor}
         getItemType={getListItemType} extraData={selectedIds}
         ListHeaderComponent={listHeaderComponent} ListEmptyComponent={<ListEmptyState />}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPadding }]}
+        keyboardShouldPersistTaps="handled"
       />
 
       {selectionActive && (
@@ -291,7 +307,7 @@ export default function ListDetailScreen() {
         </View>
       )}
 
-      {!selectionActive && !storeDropdownOpen && (
+      {!selectionActive && !storeDropdownOpen && !keyboardVisible && (
         <ListFooter
           isFinishing={isFinishing} checkedCount={checkedCount}
           onFinishTrip={list.status === "completed" || list.status === "archived" ? undefined : () => setShowSummaryModal(true)}

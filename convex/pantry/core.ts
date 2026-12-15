@@ -1,9 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { api, internal } from "../_generated/api";
-import { Id } from "../_generated/dataModel";
 import {
-  ACTIVE_PANTRY_CAP,
   requireUser,
   optionalUser,
   enforceActiveCap,
@@ -108,6 +106,10 @@ export const create = mutation({
   },
 });
 
+// A new size brings its own unit: the old unit would reject 1l after 500ml
+const unitFor = (args: { size?: string; unit?: string }, item: { defaultUnit?: string }) =>
+  args.size !== undefined ? args.unit : (args.unit ?? item.defaultUnit);
+
 export const update = mutation({
   args: {
     id: v.id("pantryItems"),
@@ -117,6 +119,9 @@ export const update = mutation({
     autoAddToList: v.optional(v.boolean()),
     size: v.optional(v.string()),
     unit: v.optional(v.string()),
+    quantity: v.optional(v.number()),
+    /** A price the user typed. It replaces any estimate */
+    lastPrice: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
@@ -124,15 +129,20 @@ export const update = mutation({
     if (!item || item.userId !== user._id) throw new Error("Unauthorized");
 
     const updates: Record<string, unknown> = { updatedAt: Date.now() };
+    if (args.quantity !== undefined && Number.isInteger(args.quantity) && args.quantity > 0) updates.quantity = args.quantity;
+    if (args.lastPrice !== undefined && Number.isFinite(args.lastPrice) && args.lastPrice >= 0) {
+      updates.lastPrice = args.lastPrice;
+      updates.priceSource = "manual";
+    }
 
     if (args.name !== undefined) {
-      const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size ?? item.defaultSize, args.unit ?? item.defaultUnit);
+      const cleaned = cleanItemForStorage(toGroceryTitleCase(args.name), args.size ?? item.defaultSize, unitFor(args, item));
       updates.name = cleaned.name;
       if (args.name !== item.name) updates.nameSource = "user";
       if (cleaned.size) { updates.defaultSize = cleaned.size; updates.defaultUnit = cleaned.unit; }
       else if (args.size !== undefined) { updates.defaultSize = undefined; updates.defaultUnit = undefined; }
     } else if (args.size !== undefined || args.unit !== undefined) {
-      const cleaned = cleanItemForStorage(item.name, args.size ?? item.defaultSize, args.unit ?? item.defaultUnit);
+      const cleaned = cleanItemForStorage(item.name, args.size ?? item.defaultSize, unitFor(args, item));
       if (cleaned.size) { updates.defaultSize = cleaned.size; updates.defaultUnit = cleaned.unit; }
       else { updates.defaultSize = undefined; updates.defaultUnit = undefined; }
     }

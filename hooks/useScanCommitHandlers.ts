@@ -88,13 +88,20 @@ export function useScanCommitHandlers({
       setPendingListAdd(null);
       if (!pending) return;
       try {
-        await addItemsToList({ listId, items: pending.items });
+        const added = await addItemsToList({ listId, items: pending.items });
         if (pending.scanIndex !== null) {
           productScanner.removeProduct(pending.scanIndex);
         } else {
           productScanner.clearAll();
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+        // One scanned item: go straight to the list with its editor open, price loaded
+        const only = pending.items.length === 1 ? added.itemIds[0] : undefined;
+        if (only) {
+          router.push(`/list/${listId}?editItem=${only}`);
+          return;
+        }
 
         const count = pending.items.length;
         alert(
@@ -162,6 +169,12 @@ export function useScanCommitHandlers({
         return;
       }
 
+      // One scanned item: go straight to the pantry with its editor open
+      if (itemsToAdd.length === 1 && result.itemIds[0]) {
+        router.push(`/stock?editItem=${result.itemIds[0]}`);
+        return;
+      }
+
       const parts: string[] = [];
       if (result.added > 0) parts.push(`${result.added} added`);
       if (result.restocked > 0) parts.push(`${result.restocked} restocked`);
@@ -201,6 +214,11 @@ export function useScanCommitHandlers({
         productScanner.removeProduct(scanIndex);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
+        // Open the pantry with this item's editor ready to finish and save
+        if (result.itemIds[0]) {
+          router.push(`/stock?editItem=${result.itemIds[0]}`);
+          return;
+        }
         const summary =
           result.restocked > 0 ? `${edited.name} restocked` : `${edited.name} added to pantry`;
         alert("Pantry Updated", summary, [
