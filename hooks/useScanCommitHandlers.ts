@@ -88,13 +88,20 @@ export function useScanCommitHandlers({
       setPendingListAdd(null);
       if (!pending) return;
       try {
-        await addItemsToList({ listId, items: pending.items });
+        const added = await addItemsToList({ listId, items: pending.items });
         if (pending.scanIndex !== null) {
           productScanner.removeProduct(pending.scanIndex);
         } else {
           productScanner.clearAll();
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+        // One scanned item: go straight to the list with its editor open, price loaded
+        const only = pending.items.length === 1 ? added.itemIds[0] : undefined;
+        if (only) {
+          router.push(`/list/${listId}?editItem=${only}`);
+          return;
+        }
 
         const count = pending.items.length;
         alert(
